@@ -37,7 +37,7 @@ function onStart()
 
     if ($method === 'DELETE') {
         EntryVote::where('entry_id', $entry->id)->where('user_id', $userId)->delete();
-        return Response::json(['score' => $entry->voteScore(), 'vote' => null]);
+        return Response::json(['score' => (int) $entry->vote_score, 'vote' => null]);
     }
 
     $input = ApiResponse::readInput();
@@ -76,7 +76,7 @@ function onStart()
         $n->save();
     }
 
-    return Response::json(['score' => $entry->voteScore(), 'vote' => $direction]);
+    return Response::json(['score' => (int) $entry->vote_score, 'vote' => $direction]);
 }
 ?>
 ==

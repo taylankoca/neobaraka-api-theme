@@ -40,7 +40,7 @@ function listTitles()
             'id'         => (int) $title->id,
             'title'      => $title->title,
             'slug'       => $title->slug,
-            'entryCount' => $title->entryCount(),
+            'entryCount' => (int) $title->entry_count,
         ];
     }
 
@@ -66,7 +66,7 @@ function createTitle()
             'id'         => (int) $existing->id,
             'title'      => $existing->title,
             'slug'       => $existing->slug,
-            'entryCount' => $existing->entryCount(),
+            'entryCount' => (int) $existing->entry_count,
         ]);
     }
 

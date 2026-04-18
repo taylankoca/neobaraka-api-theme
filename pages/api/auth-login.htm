@@ -25,7 +25,7 @@ function onStart()
     }
 
     $user = User::where('email', $email)->first();
-    if (!$user || !$user->password_hash || !Hash::check($password, $user->password_hash)) {
+    if (!$user || !$user->password || !Hash::check($password, $user->password)) {
         return Response::json(
             ['error' => 'Geçersiz kimlik bilgileri.', 'code' => 'invalid_credentials'],
             401

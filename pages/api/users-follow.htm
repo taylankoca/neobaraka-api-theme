@@ -43,7 +43,7 @@ function onStart()
         Follower::where('follower_id', $followerId)
             ->where('followed_id', $followedId)
             ->delete();
-        return Response::json(['following' => false, 'followerCount' => $target->followerCount()]);
+        return Response::json(['following' => false, 'followerCount' => (int) $target->follower_count]);
     }
 
     $existing = Follower::where('follower_id', $followerId)
@@ -68,7 +68,7 @@ function onStart()
         $n->save();
     }
 
-    return Response::json(['following' => true, 'followerCount' => $target->followerCount()]);
+    return Response::json(['following' => true, 'followerCount' => (int) $target->follower_count]);
 }
 ?>
 ==
