@@ -1,0 +1,52 @@
+title = "API Title Detail"
+url = "/api/v1/titles/:title_id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\Title;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $raw = (string) $this->param('title_id');
+    $title = null;
+
+    if (ctype_digit($raw) && (int) $raw > 0) {
+        $title = Title::find((int) $raw);
+    }
+    if (!$title) {
+        $title = Title::where('slug', $raw)->first();
+    }
+    if (!$title) {
+        return ApiResponse::notFound('Başlık');
+    }
+
+    $sort = (string) Request::input('sort', 'new');
+    $entries = Entry::where('title_id', $title->id);
+    if ($sort === 'old') {
+        $entries->orderBy('id');
+    } else {
+        $entries->orderByDesc('id');
+    }
+
+    $items = [];
+    foreach ($entries->get() as $entry) {
+        $items[] = $entry->toPublicArray();
+    }
+
+    return Response::json([
+        'id'      => (int) $title->id,
+        'title'   => $title->title,
+        'slug'    => $title->slug,
+        'entries' => $items,
+    ]);
+}
+?>
+==

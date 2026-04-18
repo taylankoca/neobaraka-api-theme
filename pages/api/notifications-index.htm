@@ -1,0 +1,52 @@
+title = "API Notifications"
+url = "/api/v1/notifications"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Notification;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    if ($method === 'POST') {
+        Notification::where('user_id', $userId)
+            ->where('is_read', false)
+            ->update(['is_read' => true]);
+        return Response::make('', 204);
+    }
+
+    $notifications = Notification::with('actor')
+        ->where('user_id', $userId)
+        ->orderByDesc('id')
+        ->limit(100)
+        ->get();
+
+    $items = [];
+    foreach ($notifications as $n) {
+        $items[] = $n->toPublicArray();
+    }
+
+    $unread = Notification::where('user_id', $userId)->where('is_read', false)->count();
+
+    return Response::json([
+        'items'       => $items,
+        'unreadCount' => $unread,
+    ]);
+}
+?>
+==

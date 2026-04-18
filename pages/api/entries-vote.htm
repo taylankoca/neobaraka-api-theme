@@ -1,0 +1,82 @@
+title = "API Vote Entry"
+url = "/api/v1/entries/:entry_id/vote"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\EntryVote;
+use Livstag\Neobaraka\Models\Notification;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['POST', 'DELETE'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('entry_id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $entry = Entry::find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    if ($method === 'DELETE') {
+        EntryVote::where('entry_id', $entry->id)->where('user_id', $userId)->delete();
+        return Response::json(['score' => $entry->voteScore(), 'vote' => null]);
+    }
+
+    $input = ApiResponse::readInput();
+    $direction = strtolower((string) array_get($input, 'direction', ''));
+    if (!in_array($direction, ['up', 'down'], true)) {
+        return ApiResponse::validation('direction "up" veya "down" olmalı.');
+    }
+
+    if ((int) $entry->author_id === $userId) {
+        return Response::json(
+            ['error' => 'Kendi entrynize oy veremezsiniz.', 'code' => 'self_vote_forbidden'],
+            403
+        );
+    }
+
+    $vote = EntryVote::where('entry_id', $entry->id)->where('user_id', $userId)->first();
+    if ($vote) {
+        $vote->vote_type = $direction;
+        $vote->save();
+    } else {
+        $vote = new EntryVote();
+        $vote->entry_id   = (int) $entry->id;
+        $vote->user_id    = $userId;
+        $vote->vote_type  = $direction;
+        $vote->created_at = date('Y-m-d H:i:s');
+        $vote->save();
+
+        $n = new Notification();
+        $n->user_id      = (int) $entry->author_id;
+        $n->actor_id     = $userId;
+        $n->type         = 'vote';
+        $n->reference_id = (int) $entry->id;
+        $n->content      = 'entrynize ' . $direction . '-vote verildi.';
+        $n->is_read      = false;
+        $n->created_at   = date('Y-m-d H:i:s');
+        $n->save();
+    }
+
+    return Response::json(['score' => $entry->voteScore(), 'vote' => $direction]);
+}
+?>
+==

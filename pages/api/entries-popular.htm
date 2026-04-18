@@ -1,0 +1,57 @@
+title = "API Popular Entries"
+url = "/api/v1/entries/popular"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Models\Entry;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $limit = max(1, min(100, (int) Request::input('limit', 25)));
+
+    $rows = DB::table('livstag_neobaraka_entries as e')
+        ->leftJoin('livstag_neobaraka_entry_votes as v', 'v.entry_id', '=', 'e.id')
+        ->select([
+            'e.id',
+            DB::raw("SUM(CASE WHEN v.vote_type = 'up' THEN 1 WHEN v.vote_type = 'down' THEN -1 ELSE 0 END) AS score"),
+        ])
+        ->groupBy('e.id')
+        ->orderByDesc('score')
+        ->orderByDesc('e.id')
+        ->limit($limit)
+        ->get();
+
+    $ids = [];
+    foreach ($rows as $row) {
+        $ids[] = (int) $row->id;
+    }
+    if ($ids === []) {
+        return Response::json(['items' => []]);
+    }
+
+    $entries = Entry::with(['author', 'title'])->whereIn('id', $ids)->get()->keyBy('id');
+
+    $items = [];
+    foreach ($ids as $id) {
+        if (!isset($entries[$id])) {
+            continue;
+        }
+        $entry = $entries[$id];
+        $data = $entry->toPublicArray();
+        $data['title'] = $entry->title ? $entry->title->title : null;
+        $data['titleId'] = $entry->title ? (int) $entry->title->id : null;
+        $items[] = $data;
+    }
+
+    return Response::json(['items' => $items]);
+}
+?>
+==

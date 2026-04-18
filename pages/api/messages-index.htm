@@ -1,0 +1,71 @@
+title = "API Messages Inbox"
+url = "/api/v1/messages"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Message;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    $messages = Message::where('sender_id', $userId)
+        ->orWhere('receiver_id', $userId)
+        ->orderByDesc('id')
+        ->get();
+
+    $conversations = [];
+    foreach ($messages as $msg) {
+        $peerId = (int) ($msg->sender_id === $userId ? $msg->receiver_id : $msg->sender_id);
+        if (!isset($conversations[$peerId])) {
+            $conversations[$peerId] = [
+                'peer_id'      => $peerId,
+                'last_message' => $msg->content,
+                'date'         => $msg->created_at,
+                'unread'       => 0,
+            ];
+        }
+        if ((int) $msg->receiver_id === $userId && !$msg->is_read) {
+            $conversations[$peerId]['unread']++;
+        }
+    }
+
+    if ($conversations === []) {
+        return Response::json(['items' => []]);
+    }
+
+    $peers = User::whereIn('id', array_keys($conversations))->get()->keyBy('id');
+
+    $items = [];
+    foreach ($conversations as $peerId => $conv) {
+        if (!isset($peers[$peerId])) {
+            continue;
+        }
+        $items[] = [
+            'username'    => $peers[$peerId]->username,
+            'fullName'    => $peers[$peerId]->full_name,
+            'lastMessage' => $conv['last_message'],
+            'date'        => $conv['date'],
+            'unreadCount' => $conv['unread'],
+        ];
+    }
+
+    return Response::json(['items' => $items]);
+}
+?>
+==

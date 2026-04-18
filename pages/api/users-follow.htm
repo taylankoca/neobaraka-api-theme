@@ -1,0 +1,74 @@
+title = "API Follow User"
+url = "/api/v1/users/:username/follow"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Follower;
+use Livstag\Neobaraka\Models\Notification;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['POST', 'DELETE'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $username = strtolower(trim((string) $this->param('username')));
+    $target = User::where('username', $username)->first();
+    if (!$target) {
+        return ApiResponse::notFound('Kullanıcı');
+    }
+
+    $followerId = (int) $auth['user']->id;
+    $followedId = (int) $target->id;
+
+    if ($followerId === $followedId) {
+        return Response::json(
+            ['error' => 'Kendinizi takip edemezsiniz.', 'code' => 'self_follow_forbidden'],
+            403
+        );
+    }
+
+    if ($method === 'DELETE') {
+        Follower::where('follower_id', $followerId)
+            ->where('followed_id', $followedId)
+            ->delete();
+        return Response::json(['following' => false, 'followerCount' => $target->followerCount()]);
+    }
+
+    $existing = Follower::where('follower_id', $followerId)
+        ->where('followed_id', $followedId)
+        ->first();
+
+    if (!$existing) {
+        $row = new Follower();
+        $row->follower_id = $followerId;
+        $row->followed_id = $followedId;
+        $row->created_at  = date('Y-m-d H:i:s');
+        $row->save();
+
+        $n = new Notification();
+        $n->user_id      = $followedId;
+        $n->actor_id     = $followerId;
+        $n->type         = 'follow';
+        $n->reference_id = $followerId;
+        $n->content      = 'sizi takip etmeye başladı.';
+        $n->is_read      = false;
+        $n->created_at   = date('Y-m-d H:i:s');
+        $n->save();
+    }
+
+    return Response::json(['following' => true, 'followerCount' => $target->followerCount()]);
+}
+?>
+==

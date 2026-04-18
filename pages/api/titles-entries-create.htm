@@ -1,0 +1,52 @@
+title = "API Create Entry"
+url = "/api/v1/titles/:title_id/entries"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\Title;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('title_id');
+    $title = null;
+    if (ctype_digit($raw) && (int) $raw > 0) {
+        $title = Title::find((int) $raw);
+    }
+    if (!$title) {
+        $title = Title::where('slug', $raw)->first();
+    }
+    if (!$title) {
+        return ApiResponse::notFound('Başlık');
+    }
+
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    if (mb_strlen($content, 'UTF-8') < 1 || mb_strlen($content, 'UTF-8') > 10000) {
+        return ApiResponse::validation('Entry içeriği 1-10000 karakter olmalı.');
+    }
+
+    $entry = new Entry();
+    $entry->title_id   = (int) $title->id;
+    $entry->author_id  = (int) $auth['user']->id;
+    $entry->content    = $content;
+    $entry->created_at = date('Y-m-d H:i:s');
+    $entry->save();
+
+    return Response::json($entry->toPublicArray(), 201);
+}
+?>
+==

@@ -1,0 +1,45 @@
+title = "API Auth Login"
+url = "/api/v1/auth/login"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $input = ApiResponse::readInput();
+    $email = strtolower(trim((string) array_get($input, 'email', '')));
+    $password = (string) array_get($input, 'password', '');
+
+    if ($email === '' || $password === '') {
+        return ApiResponse::validation('E-posta ve şifre zorunludur.');
+    }
+
+    $user = User::where('email', $email)->first();
+    if (!$user || !$user->password_hash || !Hash::check($password, $user->password_hash)) {
+        return Response::json(
+            ['error' => 'Geçersiz kimlik bilgileri.', 'code' => 'invalid_credentials'],
+            401
+        );
+    }
+
+    $tokenData = JwtAuth::issue((int) $user->id);
+
+    return Response::json([
+        'token'      => $tokenData['token'],
+        'token_type' => 'Bearer',
+        'expires_in' => $tokenData['expires_in'],
+        'user'       => $user->toPublicArray(),
+    ]);
+}
+?>
+==

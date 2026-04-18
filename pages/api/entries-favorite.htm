@@ -1,0 +1,67 @@
+title = "API Favorite Entry"
+url = "/api/v1/entries/:entry_id/favorite"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\Favorite;
+use Livstag\Neobaraka\Models\Notification;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['POST', 'DELETE'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('entry_id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $entry = Entry::find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    if ($method === 'DELETE') {
+        Favorite::where('user_id', $userId)->where('entry_id', $entry->id)->delete();
+        return Response::json(['favorited' => false]);
+    }
+
+    $existing = Favorite::where('user_id', $userId)->where('entry_id', $entry->id)->first();
+    if (!$existing) {
+        $fav = new Favorite();
+        $fav->user_id    = $userId;
+        $fav->entry_id   = (int) $entry->id;
+        $fav->created_at = date('Y-m-d H:i:s');
+        $fav->save();
+
+        if ((int) $entry->author_id !== $userId) {
+            $n = new Notification();
+            $n->user_id      = (int) $entry->author_id;
+            $n->actor_id     = $userId;
+            $n->type         = 'fav';
+            $n->reference_id = (int) $entry->id;
+            $n->content      = 'entryniz favorilere eklendi.';
+            $n->is_read      = false;
+            $n->created_at   = date('Y-m-d H:i:s');
+            $n->save();
+        }
+    }
+
+    return Response::json(['favorited' => true]);
+}
+?>
+==

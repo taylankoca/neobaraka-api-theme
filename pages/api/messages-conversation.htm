@@ -1,0 +1,87 @@
+title = "API Messages Conversation"
+url = "/api/v1/messages/:username"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Message;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $username = strtolower(trim((string) $this->param('username')));
+    $peer = User::where('username', $username)->first();
+    if (!$peer) {
+        return ApiResponse::notFound('Kullanıcı');
+    }
+
+    $meId = (int) $auth['user']->id;
+    $peerId = (int) $peer->id;
+
+    if ($meId === $peerId) {
+        return ApiResponse::validation('Kendinize mesaj gönderemezsiniz.');
+    }
+
+    if ($method === 'POST') {
+        return $this->sendMessage($meId, $peerId);
+    }
+
+    return $this->loadConversation($meId, $peerId);
+}
+
+function loadConversation($meId, $peerId)
+{
+    $messages = Message::where(function ($q) use ($meId, $peerId) {
+        $q->where('sender_id', $meId)->where('receiver_id', $peerId);
+    })->orWhere(function ($q) use ($meId, $peerId) {
+        $q->where('sender_id', $peerId)->where('receiver_id', $meId);
+    })
+        ->orderBy('id')
+        ->get();
+
+    Message::where('sender_id', $peerId)
+        ->where('receiver_id', $meId)
+        ->where('is_read', false)
+        ->update(['is_read' => true]);
+
+    $items = [];
+    foreach ($messages as $msg) {
+        $items[] = $msg->toPublicArray();
+    }
+
+    return Response::json(['items' => $items]);
+}
+
+function sendMessage($meId, $peerId)
+{
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    if (mb_strlen($content, 'UTF-8') < 1 || mb_strlen($content, 'UTF-8') > 5000) {
+        return ApiResponse::validation('Mesaj içeriği 1-5000 karakter olmalı.');
+    }
+
+    $msg = new Message();
+    $msg->sender_id   = $meId;
+    $msg->receiver_id = $peerId;
+    $msg->content     = $content;
+    $msg->is_read     = false;
+    $msg->created_at  = date('Y-m-d H:i:s');
+    $msg->save();
+
+    return Response::json($msg->toPublicArray(), 201);
+}
+?>
+==

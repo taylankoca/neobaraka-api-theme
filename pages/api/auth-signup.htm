@@ -1,0 +1,63 @@
+title = "API Auth Signup"
+url = "/api/v1/auth/signup"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $input = ApiResponse::readInput();
+    $username = strtolower(trim((string) array_get($input, 'username', '')));
+    $email    = strtolower(trim((string) array_get($input, 'email', '')));
+    $password = (string) array_get($input, 'password', '');
+
+    if (!preg_match('/^[a-z0-9_]{3,30}$/', $username)) {
+        return ApiResponse::validation('Kullanıcı adı 3-30 karakter, sadece küçük harf/rakam/alt çizgi olmalı.');
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ApiResponse::validation('Geçerli bir e-posta girin.');
+    }
+    if (strlen($password) < 6) {
+        return ApiResponse::validation('Şifre en az 6 karakter olmalı.');
+    }
+
+    if (User::where('username', $username)->orWhere('email', $email)->exists()) {
+        return Response::json(
+            ['error' => 'Bu kullanıcı adı veya e-posta zaten kullanılıyor.', 'code' => 'user_exists'],
+            400
+        );
+    }
+
+    $user = new User();
+    $user->username      = $username;
+    $user->email         = $email;
+    $user->password_hash = Hash::make($password);
+    $user->full_name     = trim((string) array_get($input, 'full_name', '')) ?: null;
+    $user->dept          = trim((string) array_get($input, 'dept', '')) ?: null;
+    $user->grad_year     = trim((string) array_get($input, 'grad_year', '')) ?: null;
+    $user->bio           = trim((string) array_get($input, 'bio', '')) ?: null;
+    $user->role          = 'yazar';
+    $user->created_at    = date('Y-m-d H:i:s');
+    $user->save();
+
+    $tokenData = JwtAuth::issue((int) $user->id);
+
+    return Response::json([
+        'token'      => $tokenData['token'],
+        'token_type' => 'Bearer',
+        'expires_in' => $tokenData['expires_in'],
+        'user'       => $user->toPublicArray(),
+    ], 201);
+}
+?>
+==

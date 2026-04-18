@@ -1,0 +1,220 @@
+{
+  "info": {
+    "name": "NeoBaraka API",
+    "description": "ODTÜ topluluğu dijital hafıza ve sözlük platformu REST API koleksiyonu. Auth endpointleri kullanıldığında {{token}} otomatik olarak test scriptleri tarafından set edilir.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "token", "value": "" },
+    { "key": "username", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign up",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"odtulu\",\n  \"email\": \"odtulu@neobaraka.com\",\n  \"password\": \"gizliSifre1\",\n  \"full_name\": \"Deneme Kullanici\",\n  \"dept\": \"CENG\",\n  \"grad_year\": \"2020\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var data = pm.response.json();",
+                  "if (data && data.token) { pm.collectionVariables.set('token', data.token); }",
+                  "if (data && data.user && data.user.username) { pm.collectionVariables.set('username', data.user.username); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"odtulu@neobaraka.com\",\n  \"password\": \"gizliSifre1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var data = pm.response.json();",
+                  "if (data && data.token) { pm.collectionVariables.set('token', data.token); }",
+                  "if (data && data.user && data.user.username) { pm.collectionVariables.set('username', data.user.username); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"gizliSifre1\",\n  \"new_password\": \"yeniGizliSifre1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/auth/logout" }
+        },
+        {
+          "name": "Me (get)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/me" }
+        },
+        {
+          "name": "Me (update)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bio\": \"ODTÜ'de yaşadıklarımı yazıyorum.\",\n  \"dept\": \"CENG\",\n  \"grad_year\": \"2020\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Titles",
+      "item": [
+        {
+          "name": "List / search titles",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/titles?q=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "titles"],
+              "query": [{ "key": "q", "value": "" }]
+            }
+          }
+        },
+        {
+          "name": "Create title",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/titles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"ODTÜ'de ilk gün\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get title detail",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/titles/1" }
+        },
+        {
+          "name": "Create entry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/titles/1/entries",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"ormanın kokusu burnuma geldi, kütüphaneye koştum.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entries",
+      "item": [
+        { "name": "Popular entries", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/entries/popular" } },
+        {
+          "name": "Vote up",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/entries/1/vote",
+            "body": { "mode": "raw", "raw": "{\n  \"direction\": \"up\"\n}" }
+          }
+        },
+        {
+          "name": "Vote down",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/entries/1/vote",
+            "body": { "mode": "raw", "raw": "{\n  \"direction\": \"down\"\n}" }
+          }
+        },
+        { "name": "Remove vote", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/entries/1/vote" } },
+        { "name": "Favorite", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/entries/1/favorite" } },
+        { "name": "Unfavorite", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/entries/1/favorite" } }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        { "name": "Profile", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/users/{{username}}" } },
+        {
+          "name": "Profile with entries",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{username}}?with_entries=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "users", "{{username}}"],
+              "query": [{ "key": "with_entries", "value": "1" }]
+            }
+          }
+        },
+        { "name": "Follow", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/users/{{username}}/follow" } },
+        { "name": "Unfollow", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/users/{{username}}/follow" } }
+      ]
+    },
+    {
+      "name": "Messages",
+      "item": [
+        { "name": "Inbox", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/messages" } },
+        { "name": "Conversation", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/messages/{{username}}" } },
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/messages/{{username}}",
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"selam, entry'ni beğendim!\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        { "name": "List", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/notifications" } },
+        { "name": "Mark all read", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/notifications" } }
+      ]
+    }
+  ]
+}

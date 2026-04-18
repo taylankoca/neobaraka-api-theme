@@ -1,0 +1,95 @@
+title = "API Titles Index"
+url = "/api/v1/titles"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Title;
+
+function onStart()
+{
+    $method = Request::method();
+
+    if ($method === 'GET') {
+        return $this->listTitles();
+    }
+    if ($method === 'POST') {
+        return $this->createTitle();
+    }
+
+    return ApiResponse::methodNotAllowed();
+}
+
+function listTitles()
+{
+    $q = trim((string) Request::input('q', ''));
+
+    $query = Title::query()->orderByDesc('id');
+    if ($q !== '') {
+        $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q, 'UTF-8')) . '%';
+        $query->whereRaw('LOWER(title) LIKE ?', [$like]);
+    }
+
+    $titles = $query->limit(100)->get();
+    $items = [];
+    foreach ($titles as $title) {
+        $items[] = [
+            'id'         => (int) $title->id,
+            'title'      => $title->title,
+            'slug'       => $title->slug,
+            'entryCount' => $title->entryCount(),
+        ];
+    }
+
+    return Response::json(['items' => $items]);
+}
+
+function createTitle()
+{
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $input = ApiResponse::readInput();
+    $rawTitle = trim((string) array_get($input, 'title', ''));
+    if (mb_strlen($rawTitle, 'UTF-8') < 2 || mb_strlen($rawTitle, 'UTF-8') > 100) {
+        return ApiResponse::validation('Başlık 2-100 karakter arasında olmalı.');
+    }
+
+    $existing = Title::where('title', $rawTitle)->first();
+    if ($existing) {
+        return Response::json([
+            'id'         => (int) $existing->id,
+            'title'      => $existing->title,
+            'slug'       => $existing->slug,
+            'entryCount' => $existing->entryCount(),
+        ]);
+    }
+
+    $baseSlug = Title::makeSlug($rawTitle);
+    $slug = $baseSlug;
+    $i = 1;
+    while (Title::where('slug', $slug)->exists()) {
+        $slug = $baseSlug . '-' . (++$i);
+    }
+
+    $title = new Title();
+    $title->title      = $rawTitle;
+    $title->slug       = $slug;
+    $title->created_by = (int) $auth['user']->id;
+    $title->created_at = date('Y-m-d H:i:s');
+    $title->save();
+
+    return Response::json([
+        'id'         => (int) $title->id,
+        'title'      => $title->title,
+        'slug'       => $title->slug,
+        'entryCount' => 0,
+    ], 201);
+}
+?>
+==
