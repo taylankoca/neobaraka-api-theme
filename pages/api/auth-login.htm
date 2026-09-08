@@ -3,7 +3,6 @@ url = "/api/v1/auth/login"
 layout = "default"
 ==
 <?php
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
@@ -25,7 +24,7 @@ function onStart()
     }
 
     $user = User::where('email', $email)->first();
-    if (!$user || !$user->password || !Hash::check($password, $user->password)) {
+    if (!$user || !$user->checkPassword($password)) {
         return Response::json(
             ['error' => 'Geçersiz kimlik bilgileri.', 'code' => 'invalid_credentials'],
             401
