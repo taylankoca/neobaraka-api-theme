@@ -2,4 +2,4 @@ name: 'NeoBaraka API'
 description: 'ODTÜ topluluğu için dijital hafıza ve sözlük platformu REST API katmanı.'
 author: Livstag
 homepage: 'https://neobaraka.com'
-code: neobaraka
+code: neobaraka-api-theme
