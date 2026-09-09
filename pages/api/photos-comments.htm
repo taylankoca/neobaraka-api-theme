@@ -1,0 +1,57 @@
+title = "API Photo Comments"
+url = "/api/v1/photos/:id/comments"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Notification;
+use Livstag\Neobaraka\Models\Photo;
+use Livstag\Neobaraka\Models\PhotoComment;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $photo = Photo::find((int) $this->param('id'));
+    if (!$photo) {
+        return ApiResponse::notFound('Fotoğraf');
+    }
+
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    if (mb_strlen($content, 'UTF-8') < 1 || mb_strlen($content, 'UTF-8') > 1000) {
+        return ApiResponse::validation('Yorum 1-1000 karakter olmalı.');
+    }
+
+    $comment = new PhotoComment();
+    $comment->photo_id = (int) $photo->id;
+    $comment->user_id  = (int) $auth['user']->id;
+    $comment->content  = $content;
+    $comment->save();
+    $comment->load('user');
+
+    if ((int) $photo->user_id !== (int) $auth['user']->id) {
+        $n = new Notification();
+        $n->user_id      = (int) $photo->user_id;
+        $n->actor_id     = (int) $auth['user']->id;
+        $n->type         = 'photo_comment';
+        $n->reference_id = (int) $photo->id;
+        $n->content      = 'fotoğrafına yorum yaptı.';
+        $n->is_read      = false;
+        $n->save();
+    }
+
+    return Response::json($comment->toPublicArray(), 201);
+}
+?>
+==

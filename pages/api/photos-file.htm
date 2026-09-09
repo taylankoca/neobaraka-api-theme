@@ -1,0 +1,35 @@
+title = "API Photo File"
+url = "/api/v1/photos/:id/file"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\PhotoStore;
+use Livstag\Neobaraka\Models\Photo;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $photo = Photo::find((int) $this->param('id'));
+    if (!$photo) {
+        return ApiResponse::notFound('Fotoğraf');
+    }
+
+    $path = PhotoStore::absolutePath($photo);
+    if (!is_file($path)) {
+        return ApiResponse::notFound('Dosya');
+    }
+
+    $mime = $photo->mime ?: 'image/jpeg';
+    return Response::make(file_get_contents($path), 200, [
+        'Content-Type'  => $mime,
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+}
+?>
+==

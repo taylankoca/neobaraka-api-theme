@@ -24,7 +24,12 @@ function onStart()
 
     if ($method === 'PATCH') {
         $input = ApiResponse::readInput();
-        foreach (['full_name', 'dept', 'grad_year', 'bio'] as $field) {
+        foreach ([
+            'full_name', 'dept', 'grad_year', 'bio',
+            'relationship_status', 'looking_for', 'hometown', 'dorm',
+            'courses', 'quote', 'activities', 'website',
+            'political_views', 'favorite_music', 'favorite_books', 'favorite_movies',
+        ] as $field) {
             if (array_key_exists($field, $input)) {
                 $user->{$field} = $input[$field] !== '' ? $input[$field] : null;
             }

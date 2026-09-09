@@ -1,0 +1,57 @@
+title = "API Photo Detail"
+url = "/api/v1/photos/:id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\PhotoStore;
+use Livstag\Neobaraka\Models\Photo;
+use Livstag\Neobaraka\Models\PhotoView;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'DELETE'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $id = (int) $this->param('id');
+    $photo = Photo::with(['user', 'comments.user', 'views.viewer'])->find($id);
+    if (!$photo) {
+        return ApiResponse::notFound('Fotoğraf');
+    }
+
+    $auth = JwtAuth::authenticate();
+    $viewer = $auth['ok'] ? $auth['user'] : null;
+    $isOwner = $viewer && (int) $viewer->id === (int) $photo->user_id;
+
+    if ($method === 'DELETE') {
+        if (!$viewer) {
+            return ApiResponse::unauthorized($auth['body']);
+        }
+        if (!$isOwner) {
+            return Response::json(['error' => 'Sadece kendi fotoğrafını silebilirsin.', 'code' => 'forbidden'], 403);
+        }
+        PhotoStore::deleteFile($photo);
+        $photo->delete();
+        return Response::make('', 204);
+    }
+
+    if ($viewer && !$isOwner) {
+        $existing = PhotoView::where('photo_id', $photo->id)->where('viewer_id', $viewer->id)->first();
+        if (!$existing) {
+            $view = new PhotoView();
+            $view->photo_id  = (int) $photo->id;
+            $view->viewer_id = (int) $viewer->id;
+            $view->save();
+        }
+        $photo->load('views.viewer');
+    }
+
+    return Response::json($photo->toPublicArray($isOwner));
+}
+?>
+==

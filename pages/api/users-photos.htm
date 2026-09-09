@@ -1,0 +1,65 @@
+title = "API User Photos"
+url = "/api/v1/users/:username/photos"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\PhotoStore;
+use Livstag\Neobaraka\Models\Photo;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $username = strtolower(trim((string) $this->param('username')));
+    $owner = User::where('username', $username)->first();
+    if (!$owner) {
+        return ApiResponse::notFound('Kullanıcı');
+    }
+
+    if ($method === 'POST') {
+        return $this->uploadPhoto($owner);
+    }
+
+    $items = [];
+    foreach (Photo::where('user_id', $owner->id)->orderByDesc('id')->get() as $photo) {
+        $items[] = $photo->toListArray();
+    }
+
+    return Response::json(['items' => $items]);
+}
+
+function uploadPhoto($owner)
+{
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    if ((int) $auth['user']->id !== (int) $owner->id) {
+        return Response::json(['error' => 'Sadece kendi albümüne yükleyebilirsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $input = ApiResponse::readInput();
+    $saved = PhotoStore::saveFromDataUrl((string) array_get($input, 'image', ''));
+    if (!$saved) {
+        return ApiResponse::validation('JPEG, PNG veya WebP (en fazla 2.5MB) yükle.');
+    }
+
+    $photo = new Photo();
+    $photo->user_id  = (int) $owner->id;
+    $photo->filename = $saved['filename'];
+    $photo->mime     = $saved['mime'];
+    $photo->caption  = trim((string) array_get($input, 'caption', '')) ?: null;
+    $photo->save();
+
+    return Response::json($photo->toPublicArray(), 201);
+}
+?>
+==
