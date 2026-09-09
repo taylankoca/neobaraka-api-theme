@@ -28,12 +28,12 @@ function onStart()
         return ApiResponse::notFound('Başlık');
     }
 
-    $sort = (string) Request::input('sort', 'new');
+    $sort = (string) Request::input('sort', 'old');
     $entries = Entry::where('title_id', $title->id);
-    if ($sort === 'old') {
-        $entries->orderBy('id');
-    } else {
+    if ($sort === 'new') {
         $entries->orderByDesc('id');
+    } else {
+        $entries->orderBy('id');
     }
 
     $items = [];
