@@ -15,7 +15,7 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $raw = (string) $this->param('title_id');
+    $raw = ApiResponse::decodeLabel((string) $this->param('title_id'));
     $title = null;
 
     if (ctype_digit($raw) && (int) $raw > 0) {
@@ -23,6 +23,17 @@ function onStart()
     }
     if (!$title) {
         $title = Title::where('slug', $raw)->first();
+    }
+    if (!$title) {
+        $hyphen = Title::makeSlug($raw);
+        $title = Title::where('slug', $hyphen)->first();
+    }
+    if (!$title) {
+        $title = Title::where('title', $raw)->first();
+    }
+    if (!$title) {
+        $encoded = str_replace(' ', '%20', $raw);
+        $title = Title::where('slug', $encoded)->orWhere('title', $encoded)->first();
     }
     if (!$title) {
         return ApiResponse::notFound('Başlık');
@@ -43,7 +54,7 @@ function onStart()
 
     return Response::json([
         'id'      => (int) $title->id,
-        'title'   => $title->title,
+        'title'   => ApiResponse::decodeLabel($title->title),
         'slug'    => $title->slug,
         'entries' => $items,
     ]);

@@ -15,7 +15,7 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $username = strtolower(trim((string) $this->param('username')));
+    $username = strtolower(trim(ApiResponse::decodeLabel((string) $this->param('username'))));
     if ($username === '') {
         return ApiResponse::notFound('Kullanıcı');
     }
@@ -37,7 +37,7 @@ function onStart()
         $out = [];
         foreach ($entries as $entry) {
             $item = $entry->toPublicArray();
-            $item['title']   = $entry->title ? $entry->title->title : null;
+            $item['title']   = $entry->title ? ApiResponse::decodeLabel($entry->title->title) : null;
             $item['titleId'] = $entry->title ? (int) $entry->title->id : null;
             $out[] = $item;
         }

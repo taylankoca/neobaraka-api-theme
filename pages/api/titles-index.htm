@@ -25,12 +25,19 @@ function onStart()
 
 function listTitles()
 {
-    $q = trim((string) Request::input('q', ''));
+    $q = ApiResponse::decodeLabel(trim((string) Request::input('q', '')));
 
     $query = Title::query()->orderByDesc('id');
     if ($q !== '') {
-        $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q, 'UTF-8')) . '%';
-        $query->whereRaw('LOWER(title) LIKE ?', [$like]);
+        $safe = str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q, 'UTF-8'));
+        $like = '%' . $safe . '%';
+        $likeEncoded = '%' . str_replace(' ', '%20', $safe) . '%';
+        $query->where(function ($inner) use ($like, $likeEncoded) {
+            $inner->whereRaw('LOWER(title) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(title) LIKE ?', [$likeEncoded])
+                ->orWhereRaw('LOWER(slug) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(slug) LIKE ?', [$likeEncoded]);
+        });
     }
 
     $titles = $query->limit(100)->get();
@@ -38,7 +45,7 @@ function listTitles()
     foreach ($titles as $title) {
         $items[] = [
             'id'         => (int) $title->id,
-            'title'      => $title->title,
+            'title'      => ApiResponse::decodeLabel($title->title),
             'slug'       => $title->slug,
             'entryCount' => (int) $title->entry_count,
         ];
@@ -55,7 +62,7 @@ function createTitle()
     }
 
     $input = ApiResponse::readInput();
-    $rawTitle = trim((string) array_get($input, 'title', ''));
+    $rawTitle = ApiResponse::decodeLabel(trim((string) array_get($input, 'title', '')));
     if (mb_strlen($rawTitle, 'UTF-8') < 2 || mb_strlen($rawTitle, 'UTF-8') > 100) {
         return ApiResponse::validation('Başlık 2-100 karakter arasında olmalı.');
     }
@@ -64,7 +71,7 @@ function createTitle()
     if ($existing) {
         return Response::json([
             'id'         => (int) $existing->id,
-            'title'      => $existing->title,
+            'title'      => ApiResponse::decodeLabel($existing->title),
             'slug'       => $existing->slug,
             'entryCount' => (int) $existing->entry_count,
         ]);
@@ -86,7 +93,7 @@ function createTitle()
 
     return Response::json([
         'id'         => (int) $title->id,
-        'title'      => $title->title,
+        'title'      => ApiResponse::decodeLabel($title->title),
         'slug'       => $title->slug,
         'entryCount' => 0,
     ], 201);

@@ -46,7 +46,7 @@ function onStart()
         }
         $entry = $entries[$id];
         $data = $entry->toPublicArray();
-        $data['title'] = $entry->title ? $entry->title->title : null;
+        $data['title'] = $entry->title ? ApiResponse::decodeLabel($entry->title->title) : null;
         $data['titleId'] = $entry->title ? (int) $entry->title->id : null;
         $items[] = $data;
     }

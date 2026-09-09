@@ -32,7 +32,7 @@ function onStart()
             continue;
         }
         $data = $fav->entry->toPublicArray();
-        $data['title']   = $fav->entry->title ? $fav->entry->title->title : null;
+        $data['title']   = $fav->entry->title ? ApiResponse::decodeLabel($fav->entry->title->title) : null;
         $data['titleId'] = $fav->entry->title ? (int) $fav->entry->title->id : null;
         $items[] = $data;
     }
