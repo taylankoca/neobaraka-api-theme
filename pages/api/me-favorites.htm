@@ -1,0 +1,43 @@
+title = "API My Favorites"
+url = "/api/v1/me/favorites"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Favorite;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $favorites = Favorite::with(['entry.author', 'entry.title'])
+        ->where('user_id', (int) $auth['user']->id)
+        ->orderByDesc('id')
+        ->limit(200)
+        ->get();
+
+    $items = [];
+    foreach ($favorites as $fav) {
+        if (!$fav->entry) {
+            continue;
+        }
+        $data = $fav->entry->toPublicArray();
+        $data['title']   = $fav->entry->title ? $fav->entry->title->title : null;
+        $data['titleId'] = $fav->entry->title ? (int) $fav->entry->title->id : null;
+        $items[] = $data;
+    }
+
+    return Response::json(['items' => $items]);
+}
+?>
+==
