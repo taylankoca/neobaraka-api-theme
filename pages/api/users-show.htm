@@ -28,7 +28,7 @@ function onStart()
     $data = $user->toPublicArray();
 
     if ((bool) Request::input('with_entries', false)) {
-        $entries = Entry::with('title')->withCount('revision_history')
+        $entries = Entry::with(['title', 'attachments'])->withCount('revision_history')
             ->where('author_id', $user->id)
             ->orderByDesc('id')
             ->limit(50)

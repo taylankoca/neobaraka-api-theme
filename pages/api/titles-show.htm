@@ -40,7 +40,7 @@ function onStart()
     }
 
     $sort = (string) Request::input('sort', 'old');
-    $entries = Entry::with('author')->withCount('revision_history')->where('title_id', $title->id);
+    $entries = Entry::with(['author', 'attachments'])->withCount('revision_history')->where('title_id', $title->id);
     if ($sort === 'new') {
         $entries->orderByDesc('id');
     } else {

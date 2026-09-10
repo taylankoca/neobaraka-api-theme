@@ -37,7 +37,7 @@ function onStart()
         return Response::json(['items' => []]);
     }
 
-    $entries = Entry::with(['author', 'title'])->whereIn('id', $ids)->get();
+    $entries = Entry::with(['author', 'title', 'attachments'])->whereIn('id', $ids)->get();
     Entry::attachEditRanges($entries);
     $entries = $entries->keyBy('id');
 

@@ -1,0 +1,83 @@
+title = "API Entry Attachments"
+url = "/api/v1/entries/:entry_id/attachments"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\PhotoStore;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\EntryAttachment;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $raw = (string) $this->param('entry_id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+    $entry = Entry::find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    if ($method === 'GET') {
+        $items = [];
+        $n = 1;
+        foreach (EntryAttachment::where('entry_id', $entry->id)->orderBy('id')->get() as $att) {
+            $items[] = $att->toListArray($n);
+            $n++;
+        }
+        return Response::json(['items' => $items]);
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    if ((int) $auth['user']->id !== (int) $entry->author_id) {
+        return Response::json(['error' => 'Sadece kendi entry\'ne ek ekleyebilirsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $count = EntryAttachment::where('entry_id', $entry->id)->count();
+    if ($count >= 8) {
+        return ApiResponse::validation('Bir entry\'ye en fazla 8 ek konur.');
+    }
+
+    $input = ApiResponse::readInput();
+    $kind = strtolower(trim((string) array_get($input, 'kind', 'image')));
+    $caption = trim((string) array_get($input, 'caption', '')) ?: null;
+    $att = new EntryAttachment();
+    $att->entry_id   = (int) $entry->id;
+    $att->author_id  = (int) $auth['user']->id;
+    $att->caption    = $caption;
+    $att->sort_order = $count + 1;
+
+    if ($kind === 'link') {
+        $url = trim((string) array_get($input, 'url', ''));
+        if (!preg_match('#^https?://#i', $url) || mb_strlen($url, 'UTF-8') > 500) {
+            return ApiResponse::validation('Geçerli bir http(s) bağlantısı gir.');
+        }
+        $att->kind = 'link';
+        $att->url  = $url;
+    } else {
+        $saved = PhotoStore::saveFromDataUrl((string) array_get($input, 'image', ''), 'neobaraka-attachments');
+        if (!$saved) {
+            return ApiResponse::validation('JPEG, PNG veya WebP (en fazla 2.5MB) yükle.');
+        }
+        $att->kind     = 'image';
+        $att->filename = $saved['filename'];
+        $att->mime     = $saved['mime'];
+    }
+
+    $att->save();
+    return Response::json($att->toListArray($count + 1), 201);
+}
+?>
+==

@@ -1,0 +1,57 @@
+title = "API Attachment Comments"
+url = "/api/v1/attachments/:id/comments"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\AttachmentComment;
+use Livstag\Neobaraka\Models\EntryAttachment;
+use Livstag\Neobaraka\Models\Notification;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $att = EntryAttachment::find((int) $this->param('id'));
+    if (!$att) {
+        return ApiResponse::notFound('Ek');
+    }
+
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    if (mb_strlen($content, 'UTF-8') < 1 || mb_strlen($content, 'UTF-8') > 1000) {
+        return ApiResponse::validation('Yorum 1-1000 karakter olmalı.');
+    }
+
+    $comment = new AttachmentComment();
+    $comment->attachment_id = (int) $att->id;
+    $comment->user_id       = (int) $auth['user']->id;
+    $comment->content       = $content;
+    $comment->save();
+    $comment->load('user');
+
+    if ((int) $att->author_id !== (int) $auth['user']->id) {
+        $n = new Notification();
+        $n->user_id      = (int) $att->author_id;
+        $n->actor_id     = (int) $auth['user']->id;
+        $n->type         = 'attachment_comment';
+        $n->reference_id = (int) $att->id;
+        $n->content      = 'ekine yorum yaptı.';
+        $n->is_read      = false;
+        $n->save();
+    }
+
+    return Response::json($comment->toPublicArray(), 201);
+}
+?>
+==

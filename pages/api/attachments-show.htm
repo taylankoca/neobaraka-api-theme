@@ -1,0 +1,63 @@
+title = "API Attachment Detail"
+url = "/api/v1/attachments/:id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\AttachmentView;
+use Livstag\Neobaraka\Models\EntryAttachment;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'DELETE'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $att = EntryAttachment::with(['author', 'entry', 'comments.user', 'views.viewer'])->find((int) $this->param('id'));
+    if (!$att) {
+        return ApiResponse::notFound('Ek');
+    }
+
+    $auth = JwtAuth::authenticate();
+    $viewer = $auth['ok'] ? $auth['user'] : null;
+    $isOwner = $viewer && (int) $viewer->id === (int) $att->author_id;
+
+    if ($method === 'DELETE') {
+        if (!$viewer) {
+            return ApiResponse::unauthorized($auth['body']);
+        }
+        if (!$isOwner) {
+            return Response::json(['error' => 'Sadece kendi ekini silebilirsin.', 'code' => 'forbidden'], 403);
+        }
+        $att->deleteFile();
+        $att->delete();
+        return Response::make('', 204);
+    }
+
+    if ($viewer && !$isOwner) {
+        $existing = AttachmentView::where('attachment_id', $att->id)->where('viewer_id', $viewer->id)->first();
+        if (!$existing) {
+            $view = new AttachmentView();
+            $view->attachment_id = (int) $att->id;
+            $view->viewer_id     = (int) $viewer->id;
+            $view->save();
+        }
+        $att->load('views.viewer');
+    }
+
+    $n = 0;
+    foreach (EntryAttachment::where('entry_id', $att->entry_id)->orderBy('id')->get() as $i => $row) {
+        if ((int) $row->id === (int) $att->id) {
+            $n = $i + 1;
+            break;
+        }
+    }
+
+    return Response::json($att->toPublicArray($isOwner, $n));
+}
+?>
+==

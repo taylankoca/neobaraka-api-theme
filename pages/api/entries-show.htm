@@ -21,7 +21,7 @@ function onStart()
         return ApiResponse::notFound('Entry');
     }
 
-    $entry = Entry::with('author')->withCount('revision_history')->find((int) $raw);
+    $entry = Entry::with(['author', 'attachments'])->withCount('revision_history')->find((int) $raw);
     if (!$entry) {
         return ApiResponse::notFound('Entry');
     }
@@ -50,7 +50,7 @@ function onStart()
     $entry->save();
     Entry::$revisionEditorId = null;
 
-    $entry->load('author');
+    $entry->load(['author', 'attachments']);
     $entry->loadCount('revision_history');
     unset($entry->attributes['first_edited_at'], $entry->attributes['last_edited_at']);
     Entry::attachEditRanges([$entry]);

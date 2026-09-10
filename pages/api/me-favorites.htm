@@ -21,7 +21,7 @@ function onStart()
         return ApiResponse::unauthorized($auth['body']);
     }
 
-    $favorites = Favorite::with(['entry.author', 'entry.title'])
+    $favorites = Favorite::with(['entry.author', 'entry.title', 'entry.attachments'])
         ->where('user_id', (int) $auth['user']->id)
         ->orderByDesc('id')
         ->limit(200)
