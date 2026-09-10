@@ -27,6 +27,7 @@ function onStart()
     }
 
     if ($method === 'GET') {
+        Entry::attachEditRanges([$entry]);
         return Response::json($entry->toPublicArray());
     }
 
@@ -51,6 +52,8 @@ function onStart()
 
     $entry->load('author');
     $entry->loadCount('revision_history');
+    unset($entry->attributes['first_edited_at'], $entry->attributes['last_edited_at']);
+    Entry::attachEditRanges([$entry]);
 
     return Response::json($entry->toPublicArray());
 }

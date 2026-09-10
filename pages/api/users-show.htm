@@ -33,6 +33,7 @@ function onStart()
             ->orderByDesc('id')
             ->limit(50)
             ->get();
+        Entry::attachEditRanges($entries);
 
         $out = [];
         foreach ($entries as $entry) {

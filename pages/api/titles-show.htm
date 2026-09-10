@@ -47,8 +47,11 @@ function onStart()
         $entries->orderBy('id');
     }
 
+    $rows = $entries->get();
+    Entry::attachEditRanges($rows);
+
     $items = [];
-    foreach ($entries->get() as $entry) {
+    foreach ($rows as $entry) {
         $items[] = $entry->toPublicArray();
     }
 
