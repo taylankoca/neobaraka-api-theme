@@ -1,0 +1,30 @@
+title = "API Entry Revisions"
+url = "/api/v1/entries/:entry_id/revisions"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Models\Entry;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $raw = (string) $this->param('entry_id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $entry = Entry::find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    return Response::json(['items' => $entry->revisionsPublicArray()]);
+}
+?>
+==

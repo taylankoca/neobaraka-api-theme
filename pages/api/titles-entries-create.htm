@@ -45,6 +45,7 @@ function onStart()
     $entry->content    = $content;
     $entry->created_at = date('Y-m-d H:i:s');
     $entry->save();
+    $entry->load('author');
 
     return Response::json($entry->toPublicArray(), 201);
 }

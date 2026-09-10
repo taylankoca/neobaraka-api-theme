@@ -1,0 +1,58 @@
+title = "API Entry Update"
+url = "/api/v1/entries/:entry_id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'PATCH', 'PUT'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $raw = (string) $this->param('entry_id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $entry = Entry::with('author')->withCount('revision_history')->find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    if ($method === 'GET') {
+        return Response::json($entry->toPublicArray());
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    if ((int) $auth['user']->id !== (int) $entry->author_id) {
+        return Response::json(['error' => 'Sadece kendi entry\'ni düzenleyebilirsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    if (mb_strlen($content, 'UTF-8') < 1 || mb_strlen($content, 'UTF-8') > 10000) {
+        return ApiResponse::validation('Entry içeriği 1-10000 karakter olmalı.');
+    }
+
+    Entry::$revisionEditorId = (int) $auth['user']->id;
+    $entry->content = $content;
+    $entry->save();
+    Entry::$revisionEditorId = null;
+
+    $entry->load('author');
+    $entry->loadCount('revision_history');
+
+    return Response::json($entry->toPublicArray());
+}
+?>
+==
