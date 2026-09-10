@@ -6,7 +6,10 @@ layout = "default"
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
-use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\AppMail;
+use Livstag\Neobaraka\Classes\MetuEmail;
+use Livstag\Neobaraka\Classes\RateLimit;
+use Livstag\Neobaraka\Models\EmailToken;
 use Livstag\Neobaraka\Models\User;
 
 function onStart()
@@ -15,19 +18,29 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('signup:' . $ip, 3, 3600)) {
+        return ApiResponse::tooMany('Bu IP ile çok fazla kayıt denemesi.', RateLimit::retryAfter('signup:' . $ip, 3600));
+    }
+
     $input = ApiResponse::readInput();
     $username = strtolower(trim((string) array_get($input, 'username', '')));
-    $email    = strtolower(trim((string) array_get($input, 'email', '')));
+    $email    = MetuEmail::normalize((string) array_get($input, 'email', ''));
     $password = (string) array_get($input, 'password', '');
 
     if (!preg_match('/^[a-z0-9_]{3,30}$/', $username)) {
         return ApiResponse::validation('Kullanıcı adı 3-30 karakter, sadece küçük harf/rakam/alt çizgi olmalı.');
     }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        return ApiResponse::validation('Geçerli bir e-posta girin.');
+    $emailReason = MetuEmail::reason($email);
+    if ($emailReason) {
+        return ApiResponse::validation($emailReason);
     }
-    if (strlen($password) < 6) {
-        return ApiResponse::validation('Şifre en az 6 karakter olmalı.');
+    if (strlen($password) < 8) {
+        return ApiResponse::validation('Şifre en az 8 karakter olmalı.');
+    }
+
+    if (RateLimit::tooMany('signupmail:' . $email, 3, 86400)) {
+        return ApiResponse::tooMany('Bu e-posta ile çok fazla kayıt denemesi.');
     }
 
     if (User::where('username', $username)->orWhere('email', $email)->exists()) {
@@ -46,16 +59,21 @@ function onStart()
     $user->grad_year     = trim((string) array_get($input, 'grad_year', '')) ?: null;
     $user->bio           = trim((string) array_get($input, 'bio', '')) ?: null;
     $user->role          = 'yazar';
+    $user->email_verified_at = null;
     $user->created_at    = date('Y-m-d H:i:s');
     $user->save();
 
-    $tokenData = JwtAuth::issue((int) $user->id);
+    try {
+        $raw = EmailToken::issue($user, 'verify', 24);
+        AppMail::sendVerify($user, $raw);
+    } catch (\Throwable $e) {
+        \Log::error('neobaraka verify mail failed: ' . $e->getMessage());
+    }
 
     return Response::json([
-        'token'      => $tokenData['token'],
-        'token_type' => 'Bearer',
-        'expires_in' => $tokenData['expires_in'],
-        'user'       => $user->toPublicArray(),
+        'ok'      => true,
+        'message' => 'Doğrulama bağlantısı @metu.edu.tr adresine gönderildi. Maildeki linke tıklayınca giriş yapabilirsin.',
+        'email'   => $email,
     ], 201);
 }
 ?>

@@ -1,0 +1,44 @@
+title = "API Auth Forgot Password"
+url = "/api/v1/auth/forgot"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\AppMail;
+use Livstag\Neobaraka\Classes\RateLimit;
+use Livstag\Neobaraka\Models\EmailToken;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('forgot:' . $ip, 3, 3600)) {
+        return ApiResponse::tooMany('Şifre sıfırlama biraz sonra tekrar istenebilir.');
+    }
+
+    $input = ApiResponse::readInput();
+    $email = strtolower(trim((string) array_get($input, 'email', '')));
+    $ok = ['ok' => true, 'message' => 'Adres kayıtlıysa sıfırlama bağlantısı gönderildi.'];
+
+    $user = User::where('email', $email)->first();
+    if (!$user) {
+        return Response::json($ok);
+    }
+
+    try {
+        $raw = EmailToken::issue($user, 'reset', 2);
+        AppMail::sendReset($user, $raw);
+    } catch (\Throwable $e) {
+        \Log::error('neobaraka reset mail failed: ' . $e->getMessage());
+    }
+
+    return Response::json($ok);
+}
+?>
+==

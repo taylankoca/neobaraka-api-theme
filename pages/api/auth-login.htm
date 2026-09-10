@@ -7,12 +7,18 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\RateLimit;
 use Livstag\Neobaraka\Models\User;
 
 function onStart()
 {
     if (Request::method() !== 'POST') {
         return ApiResponse::methodNotAllowed();
+    }
+
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('loginip:' . $ip, 8, 900)) {
+        return ApiResponse::tooMany('Çok fazla giriş denemesi. 15 dakika bekle.', RateLimit::retryAfter('loginip:' . $ip, 900));
     }
 
     $input = ApiResponse::readInput();
@@ -23,6 +29,10 @@ function onStart()
         return ApiResponse::validation('E-posta ve şifre zorunludur.');
     }
 
+    if (RateLimit::tooMany('loginemail:' . $email, 5, 900)) {
+        return ApiResponse::tooMany('Bu hesap için çok fazla deneme. 15 dakika bekle.', 900);
+    }
+
     $user = User::where('email', $email)->first();
     if (!$user || !$user->checkPassword($password)) {
         return Response::json(
@@ -31,13 +41,22 @@ function onStart()
         );
     }
 
+    if (!$user->hasVerifiedEmail()) {
+        return Response::json(
+            ['error' => 'Önce @metu.edu.tr adresindeki doğrulama bağlantısına tıkla.', 'code' => 'email_unverified'],
+            403
+        );
+    }
+
     $tokenData = JwtAuth::issue((int) $user->id);
+    $data = $user->toPublicArray();
+    $data['email'] = $user->email;
 
     return Response::json([
         'token'      => $tokenData['token'],
         'token_type' => 'Bearer',
         'expires_in' => $tokenData['expires_in'],
-        'user'       => $user->toPublicArray(),
+        'user'       => $data,
     ]);
 }
 ?>

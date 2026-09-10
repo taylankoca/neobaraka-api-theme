@@ -1,0 +1,49 @@
+title = "API Auth Verify Email"
+url = "/api/v1/auth/verify"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\RateLimit;
+use Livstag\Neobaraka\Models\EmailToken;
+
+function onStart()
+{
+    if (!in_array(Request::method(), ['GET', 'POST'])) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('verify:' . $ip, 20, 3600)) {
+        return ApiResponse::tooMany('Çok fazla doğrulama denemesi.');
+    }
+
+    $input = ApiResponse::readInput();
+    $token = trim((string) array_get($input, 'token', Request::input('token', '')));
+    $user = EmailToken::consume($token, 'verify');
+    if (!$user) {
+        return Response::json(
+            ['error' => 'Bağlantı geçersiz veya süresi dolmuş.', 'code' => 'invalid_token'],
+            400
+        );
+    }
+
+    $user->markEmailVerified();
+    $tokenData = JwtAuth::issue((int) $user->id);
+    $data = $user->toPublicArray();
+    $data['email'] = $user->email;
+
+    return Response::json([
+        'ok'         => true,
+        'message'    => 'E-posta doğrulandı.',
+        'token'      => $tokenData['token'],
+        'token_type' => 'Bearer',
+        'expires_in' => $tokenData['expires_in'],
+        'user'       => $data,
+    ]);
+}
+?>
+==

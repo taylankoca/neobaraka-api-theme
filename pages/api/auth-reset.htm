@@ -1,0 +1,47 @@
+title = "API Auth Reset Password"
+url = "/api/v1/auth/reset"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\RateLimit;
+use Livstag\Neobaraka\Models\EmailToken;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('reset:' . $ip, 10, 3600)) {
+        return ApiResponse::tooMany('Çok fazla şifre sıfırlama denemesi.');
+    }
+
+    $input = ApiResponse::readInput();
+    $token = trim((string) array_get($input, 'token', ''));
+    $password = (string) array_get($input, 'password', '');
+    if (strlen($password) < 8) {
+        return ApiResponse::validation('Yeni şifre en az 8 karakter olmalı.');
+    }
+
+    $user = EmailToken::consume($token, 'reset');
+    if (!$user) {
+        return Response::json(
+            ['error' => 'Bağlantı geçersiz veya süresi dolmuş.', 'code' => 'invalid_token'],
+            400
+        );
+    }
+
+    $user->password = $password;
+    if (!$user->hasVerifiedEmail()) {
+        $user->email_verified_at = date('Y-m-d H:i:s');
+    }
+    $user->save();
+
+    return Response::json(['ok' => true, 'message' => 'Şifre güncellendi. Giriş yapabilirsin.']);
+}
+?>
+==

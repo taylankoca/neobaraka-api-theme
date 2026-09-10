@@ -1,0 +1,45 @@
+title = "API Auth Resend Verification"
+url = "/api/v1/auth/resend"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\AppMail;
+use Livstag\Neobaraka\Classes\MetuEmail;
+use Livstag\Neobaraka\Classes\RateLimit;
+use Livstag\Neobaraka\Models\EmailToken;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $ip = RateLimit::clientIp();
+    if (RateLimit::tooMany('resend:' . $ip, 3, 3600)) {
+        return ApiResponse::tooMany('Doğrulama maili biraz sonra tekrar istenebilir.');
+    }
+
+    $input = ApiResponse::readInput();
+    $email = MetuEmail::normalize((string) array_get($input, 'email', ''));
+    $ok = ['ok' => true, 'message' => 'Adres kayıtlı ve doğrulanmamışsa yeni bir bağlantı gönderildi.'];
+
+    $user = User::where('email', $email)->first();
+    if (!$user || $user->hasVerifiedEmail()) {
+        return Response::json($ok);
+    }
+
+    try {
+        $raw = EmailToken::issue($user, 'verify', 24);
+        AppMail::sendVerify($user, $raw);
+    } catch (\Throwable $e) {
+        \Log::error('neobaraka resend mail failed: ' . $e->getMessage());
+    }
+
+    return Response::json($ok);
+}
+?>
+==
