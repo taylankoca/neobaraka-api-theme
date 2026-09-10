@@ -23,7 +23,7 @@ function onStart()
         return ApiResponse::unauthorized($auth['body']);
     }
 
-    $username = strtolower(trim((string) $this->param('username')));
+    $username = strtolower(trim(ApiResponse::decodeLabel((string) $this->param('username'))));
     $target = User::where('username', $username)->first();
     if (!$target) {
         return ApiResponse::notFound('Kullanıcı');
@@ -43,7 +43,8 @@ function onStart()
         Follower::where('follower_id', $followerId)
             ->where('followed_id', $followedId)
             ->delete();
-        return Response::json(['following' => false, 'followerCount' => (int) $target->follower_count]);
+        $count = Follower::where('followed_id', $followedId)->count();
+        return Response::json(['following' => false, 'followerCount' => (int) $count]);
     }
 
     $existing = Follower::where('follower_id', $followerId)
@@ -68,7 +69,8 @@ function onStart()
         $n->save();
     }
 
-    return Response::json(['following' => true, 'followerCount' => (int) $target->follower_count]);
+    $count = Follower::where('followed_id', $followedId)->count();
+    return Response::json(['following' => true, 'followerCount' => (int) $count]);
 }
 ?>
 ==

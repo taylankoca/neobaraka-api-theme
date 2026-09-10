@@ -1,0 +1,49 @@
+title = "API Buddy Feed"
+url = "/api/v1/entries/badi"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\Follower;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $limit = max(1, min(100, (int) Request::input('limit', 40)));
+    $ids = Follower::where('follower_id', (int) $auth['user']->id)->pluck('followed_id')->all();
+    if (!$ids) {
+        return Response::json(['items' => []]);
+    }
+
+    $entries = Entry::with(['author', 'title', 'attachments'])
+        ->withCount('revision_history')
+        ->whereIn('author_id', $ids)
+        ->orderByDesc('id')
+        ->limit($limit)
+        ->get();
+    Entry::attachEditRanges($entries);
+
+    $items = [];
+    foreach ($entries as $entry) {
+        $data = $entry->toPublicArray();
+        $data['title']   = $entry->title ? ApiResponse::decodeLabel($entry->title->title) : null;
+        $data['titleId'] = $entry->title ? (int) $entry->title->id : null;
+        $items[] = $data;
+    }
+
+    return Response::json(['items' => $items]);
+}
+?>
+==
