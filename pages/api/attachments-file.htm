@@ -16,7 +16,7 @@ function onStart()
     }
 
     $att = EntryAttachment::find((int) $this->param('id'));
-    if (!$att || $att->kind !== 'image' || !$att->filename) {
+    if (!$att || $att->kind === 'link' || !$att->filename) {
         return ApiResponse::notFound('Dosya');
     }
 
@@ -25,11 +25,16 @@ function onStart()
         return ApiResponse::notFound('Dosya');
     }
 
-    $mime = $att->mime ?: 'image/jpeg';
-    return Response::make(file_get_contents($path), 200, [
+    $mime = $att->mime ?: 'application/octet-stream';
+    $headers = [
         'Content-Type'  => $mime,
         'Cache-Control' => 'public, max-age=86400',
-    ]);
+    ];
+    if ($att->kind === 'file') {
+        $download = $att->url ?: $att->filename;
+        $headers['Content-Disposition'] = 'attachment; filename="' . str_replace(['"', "\r", "\n"], '', $download) . '"';
+    }
+    return Response::make(file_get_contents($path), 200, $headers);
 }
 ?>
 ==

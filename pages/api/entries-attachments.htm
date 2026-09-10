@@ -67,13 +67,19 @@ function onStart()
         $att->kind = 'link';
         $att->url  = $url;
     } else {
-        $saved = PhotoStore::saveFromDataUrl((string) array_get($input, 'image', ''), 'neobaraka-attachments');
+        $payload = (string) array_get($input, 'file', array_get($input, 'image', ''));
+        $saved = PhotoStore::saveFromDataUrl($payload, 'neobaraka-attachments', (int) (2.5 * 1024 * 1024));
         if (!$saved) {
-            return ApiResponse::validation('JPEG, PNG veya WebP (en fazla 2.5MB) yükle.');
+            return ApiResponse::validation('JPEG, PNG, WebP, GIF, PDF, TXT, ZIP, Word veya Excel (en fazla 2.5MB) yükle.');
         }
-        $att->kind     = 'image';
+        $isImage = strpos($saved['mime'], 'image/') === 0;
+        $att->kind     = $isImage ? 'image' : 'file';
         $att->filename = $saved['filename'];
         $att->mime     = $saved['mime'];
+        if (!$isImage) {
+            $name = trim((string) array_get($input, 'name', ''));
+            $att->url = $name !== '' && mb_strlen($name, 'UTF-8') <= 500 ? $name : $saved['filename'];
+        }
     }
 
     $att->save();
