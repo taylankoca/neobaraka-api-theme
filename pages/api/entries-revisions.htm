@@ -6,12 +6,18 @@ layout = "default"
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Entry;
 
 function onStart()
 {
     if (Request::method() !== 'GET') {
         return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
     }
 
     $raw = (string) $this->param('entry_id');
@@ -22,6 +28,10 @@ function onStart()
     $entry = Entry::find((int) $raw);
     if (!$entry) {
         return ApiResponse::notFound('Entry');
+    }
+
+    if ((int) $auth['user']->id !== (int) $entry->author_id) {
+        return Response::json(['error' => 'Sadece kendi entry geçmişini görebilirsin.', 'code' => 'forbidden'], 403);
     }
 
     return Response::json(['items' => $entry->revisionsPublicArray()]);
