@@ -27,7 +27,9 @@ function listTitles()
 {
     $q = ApiResponse::decodeLabel(trim((string) Request::input('q', '')));
 
-    $query = Title::query()->orderByDesc('id');
+    $query = Title::query()
+        ->orderByRaw('(SELECT MAX(id) FROM livstag_neobaraka_entries WHERE title_id = livstag_neobaraka_titles.id AND deleted_at IS NULL) DESC')
+        ->orderByDesc('id');
     if ($q !== '') {
         $safe = str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q, 'UTF-8'));
         $like = '%' . $safe . '%';
