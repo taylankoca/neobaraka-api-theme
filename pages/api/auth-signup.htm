@@ -39,6 +39,14 @@ function onStart()
         return ApiResponse::validation('Şifre en az 8 karakter olmalı.');
     }
 
+    $termsAccepted = array_get($input, 'termsAccepted', array_get($input, 'terms_accepted', false));
+    $termsAccepted = $termsAccepted === true || $termsAccepted === 1 || $termsAccepted === '1' || $termsAccepted === 'true';
+    $termsVersion = trim((string) array_get($input, 'termsVersion', array_get($input, 'terms_version', '')));
+    $expectedTermsVersion = '2026-11-30';
+    if (!$termsAccepted || $termsVersion !== $expectedTermsVersion) {
+        return ApiResponse::validation('Kullanıcı sözleşmesini sonuna kadar okuyup kabul etmeden kayıt olunamaz.');
+    }
+
     if (RateLimit::tooMany('signupmail:' . $email, 3, 86400)) {
         return ApiResponse::tooMany('Bu e-posta ile çok fazla kayıt denemesi.');
     }
@@ -60,6 +68,8 @@ function onStart()
     $user->bio           = trim((string) array_get($input, 'bio', '')) ?: null;
     $user->role          = 'yazar';
     $user->email_verified_at = null;
+    $user->terms_accepted_at = date('Y-m-d H:i:s');
+    $user->terms_version     = substr($termsVersion, 0, 20);
     $user->created_at    = date('Y-m-d H:i:s');
     $user->save();
 
