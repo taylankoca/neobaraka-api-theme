@@ -1,0 +1,43 @@
+title = "API Traffic Log"
+url = "/api/v1/internal/traffic"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\TrafficLog;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $secret = (string) env('NEOBARAKA_EDGE_SECRET', '');
+    $given = (string) Request::header('X-Neobaraka-Edge-Secret', '');
+    if ($secret === '' || $given === '' || !hash_equals($secret, $given)) {
+        return Response::json(['error' => 'Yetkisiz istek.', 'code' => 'unauthorized'], 401);
+    }
+
+    $input = ApiResponse::readInput();
+    TrafficLog::record([
+        'started_at'  => array_get($input, 'started_at'),
+        'finished_at' => array_get($input, 'finished_at'),
+        'source_ip'   => array_get($input, 'source_ip'),
+        'source_port' => array_get($input, 'source_port'),
+        'dest_ip'     => array_get($input, 'dest_ip'),
+        'dest_port'   => array_get($input, 'dest_port', 443),
+        'method'      => array_get($input, 'method', 'GET'),
+        'path'        => array_get($input, 'path', '/'),
+        'service'     => 'site',
+        'status_code' => array_get($input, 'status_code'),
+        'bytes_in'    => array_get($input, 'bytes_in'),
+        'bytes_out'   => array_get($input, 'bytes_out'),
+        'user_id'     => null,
+    ]);
+
+    return Response::json(['ok' => true]);
+}
+?>
+==
