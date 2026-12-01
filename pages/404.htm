@@ -1,0 +1,13 @@
+title = "Not found"
+url = "/404"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Response;
+
+function onStart()
+{
+    return Response::json(['error' => 'not found'], 404);
+}
+?>
+==

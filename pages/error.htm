@@ -1,0 +1,13 @@
+title = "Error"
+url = "/error"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Response;
+
+function onStart()
+{
+    return Response::json(['error' => 'not found'], 404);
+}
+?>
+==
