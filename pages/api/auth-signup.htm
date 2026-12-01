@@ -42,7 +42,7 @@ function onStart()
     $termsAccepted = array_get($input, 'termsAccepted', array_get($input, 'terms_accepted', false));
     $termsAccepted = $termsAccepted === true || $termsAccepted === 1 || $termsAccepted === '1' || $termsAccepted === 'true';
     $termsVersion = trim((string) array_get($input, 'termsVersion', array_get($input, 'terms_version', '')));
-    $expectedTermsVersion = '2026-11-30';
+    $expectedTermsVersion = '2026-12-01';
     if (!$termsAccepted || $termsVersion !== $expectedTermsVersion) {
         return ApiResponse::validation('Kullanıcı sözleşmesini sonuna kadar okuyup kabul etmeden kayıt olunamaz.');
     }
