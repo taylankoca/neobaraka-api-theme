@@ -16,18 +16,17 @@ function onStart()
 
     $secret = (string) env('NEOBARAKA_EDGE_SECRET', '');
     $given = (string) Request::header('X-Neobaraka-Edge-Secret', '');
-    if ($secret === '' || $given === '' || !hash_equals($secret, $given)) {
-        return Response::json(['error' => 'Yetkisiz istek.', 'code' => 'unauthorized'], 401);
-    }
+    $trusted = $secret !== '' && $given !== '' && hash_equals($secret, $given);
 
     $input = ApiResponse::readInput();
+    $address = \Livstag\Neobaraka\Classes\RateLimit::clientAddress();
     TrafficLog::record([
         'started_at'  => array_get($input, 'started_at'),
         'finished_at' => array_get($input, 'finished_at'),
-        'source_ip'   => array_get($input, 'source_ip'),
-        'source_port' => array_get($input, 'source_port'),
-        'dest_ip'     => array_get($input, 'dest_ip'),
-        'dest_port'   => array_get($input, 'dest_port', 443),
+        'source_ip'   => $trusted ? array_get($input, 'source_ip') : $address['ip'],
+        'source_port' => $trusted ? array_get($input, 'source_port') : $address['port'],
+        'dest_ip'     => $trusted ? array_get($input, 'dest_ip') : $address['dest_ip'],
+        'dest_port'   => $trusted ? array_get($input, 'dest_port', 443) : $address['dest_port'],
         'method'      => array_get($input, 'method', 'GET'),
         'path'        => array_get($input, 'path', '/'),
         'service'     => 'site',
