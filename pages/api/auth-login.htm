@@ -16,9 +16,13 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $ip = RateLimit::clientIp();
+    $ip = RateLimit::actorIp();
+    if (RateLimit::banned($ip)) {
+        return ApiResponse::tooMany('Çok fazla giriş denemesi. Biraz bekle.', RateLimit::banRemaining($ip));
+    }
     if (RateLimit::tooMany('loginip:' . $ip, 8, 900)) {
-        return ApiResponse::tooMany('Çok fazla giriş denemesi. 15 dakika bekle.', RateLimit::retryAfter('loginip:' . $ip, 900));
+        RateLimit::ban($ip, 1800);
+        return ApiResponse::tooMany('Çok fazla giriş denemesi. Biraz bekle.', 1800);
     }
 
     $input = ApiResponse::readInput();

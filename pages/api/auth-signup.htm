@@ -18,9 +18,10 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $ip = RateLimit::clientIp();
+    $ip = RateLimit::actorIp();
     if (RateLimit::tooMany('signup:' . $ip, 3, 3600)) {
-        return ApiResponse::tooMany('Bu IP ile çok fazla kayıt denemesi.', RateLimit::retryAfter('signup:' . $ip, 3600));
+        RateLimit::ban($ip, 3600);
+        return ApiResponse::tooMany('Bu IP ile çok fazla kayıt denemesi.', 3600);
     }
 
     $input = ApiResponse::readInput();

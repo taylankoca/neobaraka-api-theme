@@ -16,7 +16,7 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $ip = RateLimit::clientIp();
+    $ip = RateLimit::actorIp();
     if (RateLimit::tooMany('verify:' . $ip, 20, 3600)) {
         return ApiResponse::tooMany('Çok fazla doğrulama denemesi.');
     }

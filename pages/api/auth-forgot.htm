@@ -17,9 +17,10 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $ip = RateLimit::clientIp();
+    $ip = RateLimit::actorIp();
     if (RateLimit::tooMany('forgot:' . $ip, 3, 3600)) {
-        return ApiResponse::tooMany('Şifre sıfırlama biraz sonra tekrar istenebilir.');
+        RateLimit::ban($ip, 3600);
+        return ApiResponse::tooMany('Şifre sıfırlama biraz sonra tekrar istenebilir.', 3600);
     }
 
     $input = ApiResponse::readInput();

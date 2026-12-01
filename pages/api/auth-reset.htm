@@ -15,9 +15,10 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
-    $ip = RateLimit::clientIp();
+    $ip = RateLimit::actorIp();
     if (RateLimit::tooMany('reset:' . $ip, 10, 3600)) {
-        return ApiResponse::tooMany('Çok fazla şifre sıfırlama denemesi.');
+        RateLimit::ban($ip, 3600);
+        return ApiResponse::tooMany('Çok fazla şifre sıfırlama denemesi.', 3600);
     }
 
     $input = ApiResponse::readInput();
