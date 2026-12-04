@@ -44,7 +44,7 @@ function loadChannel($userId)
     } else {
         $rows = ChannelLine::where('channel', 'zurna')
             ->orderBy('id', 'desc')
-            ->limit(80)
+            ->limit(1000)
             ->get()
             ->reverse()
             ->values();
@@ -119,7 +119,7 @@ function nicks()
         ->groupBy('user_id')
         ->get();
     foreach ($latest as $row) {
-        $lastMap[(int) $row->user_id] = (string) $row->created_at;
+        $lastMap[(int) $row->user_id] = isset($row->last_at) ? (string) $row->last_at : '';
     }
 
     $now = time();
