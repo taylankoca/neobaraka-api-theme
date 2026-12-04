@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 
@@ -35,6 +36,7 @@ function onStart()
             }
         }
         $user->save();
+        ActivityLog::note((int) $user->id, 'profilini güncelledi');
     }
 
     $data = $user->toPublicArray();

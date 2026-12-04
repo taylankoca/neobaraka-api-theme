@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 
@@ -20,6 +21,7 @@ function onStart()
     }
 
     JwtAuth::blacklist($auth['payload']);
+    ActivityLog::note((int) $auth['user']->id, 'çıkış yaptı');
 
     return Response::make('', 204);
 }

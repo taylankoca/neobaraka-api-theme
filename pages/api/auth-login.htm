@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Classes\RateLimit;
@@ -53,6 +54,7 @@ function onStart()
     }
 
     $tokenData = JwtAuth::issue((int) $user->id);
+    ActivityLog::note((int) $user->id, 'giriş yaptı');
     $data = $user->toPublicArray();
     $data['email'] = $user->email;
 

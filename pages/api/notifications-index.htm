@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Notification;
@@ -27,8 +28,11 @@ function onStart()
         Notification::where('user_id', $userId)
             ->where('is_read', false)
             ->update(['is_read' => true]);
+        ActivityLog::note($userId, 'bildirimlerini okundu işaretledi', true);
         return Response::make('', 204);
     }
+
+    ActivityLog::note($userId, 'bildirimlerine baktı', true);
 
     $notifications = Notification::with('actor')
         ->where('user_id', $userId)

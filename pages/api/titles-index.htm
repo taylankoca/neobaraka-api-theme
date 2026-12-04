@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Title;
@@ -106,6 +107,7 @@ function createTitle()
     $title->created_by = (int) $auth['user']->id;
     $title->created_at = date('Y-m-d H:i:s');
     $title->save();
+    ActivityLog::note((int) $auth['user']->id, 'başlık açtı: ' . ActivityLog::clip($rawTitle));
 
     return Response::json([
         'id'         => (int) $title->id,

@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\RateLimit;
 use Livstag\Neobaraka\Models\EmailToken;
@@ -41,6 +42,7 @@ function onStart()
         $user->email_verified_at = date('Y-m-d H:i:s');
     }
     $user->save();
+    ActivityLog::note((int) $user->id, 'şifresini sıfırladı');
 
     return Response::json(['ok' => true, 'message' => 'Şifre güncellendi. Giriş yapabilirsin.']);
 }

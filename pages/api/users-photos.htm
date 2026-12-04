@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Classes\PhotoStore;
@@ -58,6 +59,7 @@ function uploadPhoto($owner)
     $photo->mime     = $saved['mime'];
     $photo->caption  = trim((string) array_get($input, 'caption', '')) ?: null;
     $photo->save();
+    ActivityLog::note((int) $owner->id, '#' . (int) $photo->id . ' numaralı fotoğrafı yükledi');
 
     return Response::json($photo->toPublicArray(), 201);
 }

@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Follower;
@@ -43,6 +44,7 @@ function onStart()
         Follower::where('follower_id', $followerId)
             ->where('followed_id', $followedId)
             ->delete();
+        ActivityLog::note($followerId, '@' . $target->username . ' takibini bıraktı');
         $count = Follower::where('followed_id', $followedId)->count();
         return Response::json(['following' => false, 'followerCount' => (int) $count]);
     }
@@ -67,6 +69,7 @@ function onStart()
         $n->is_read      = false;
         $n->created_at   = date('Y-m-d H:i:s');
         $n->save();
+        ActivityLog::note($followerId, '@' . $target->username . ' kullanıcısını takip etti');
     }
 
     $count = Follower::where('followed_id', $followedId)->count();

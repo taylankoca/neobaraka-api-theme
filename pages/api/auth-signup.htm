@@ -5,6 +5,7 @@ layout = "default"
 <?php
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\AppMail;
 use Livstag\Neobaraka\Classes\MetuEmail;
@@ -73,6 +74,7 @@ function onStart()
     $user->terms_version     = substr($termsVersion, 0, 20);
     $user->created_at    = date('Y-m-d H:i:s');
     $user->save();
+    ActivityLog::note((int) $user->id, 'hesap açtı');
 
     try {
         $raw = EmailToken::issue($user, 'verify', 24);
