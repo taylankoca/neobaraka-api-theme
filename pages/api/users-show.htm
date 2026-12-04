@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\Favorite;
 use Livstag\Neobaraka\Models\Follower;
 use Livstag\Neobaraka\Models\User;
 
@@ -35,6 +36,46 @@ function onStart()
             ->where('followed_id', (int) $user->id)
             ->exists();
     }
+
+    $received = function ($query) use ($user) {
+        return $query->join('livstag_neobaraka_entries', 'livstag_neobaraka_entries.id', '=', 'livstag_neobaraka_favorites.entry_id')
+            ->where('livstag_neobaraka_entries.author_id', (int) $user->id)
+            ->whereNull('livstag_neobaraka_entries.deleted_at');
+    };
+    $data['favoriteCount'] = (int) $received(Favorite::query())->count();
+    $counts = $received(Favorite::query())
+        ->selectRaw('livstag_neobaraka_favorites.entry_id as entry_id, COUNT(*) as fav_count')
+        ->groupBy('livstag_neobaraka_favorites.entry_id')
+        ->orderByRaw('COUNT(*) DESC')
+        ->orderByDesc('livstag_neobaraka_favorites.entry_id')
+        ->limit(100)
+        ->get();
+    $pairs = [];
+    foreach ($counts as $row) {
+        $pairs[(int) $row->entry_id] = (int) $row->fav_count;
+    }
+    $loadedFavs = $pairs
+        ? Entry::with('title')->whereIn('id', array_keys($pairs))->get()->keyBy('id')
+        : collect();
+    $favored = [];
+    foreach ($pairs as $entryId => $favCount) {
+        if (!isset($loadedFavs[$entryId])) {
+            continue;
+        }
+        $entry = $loadedFavs[$entryId];
+        $excerpt = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $entry->content)));
+        if (mb_strlen($excerpt, 'UTF-8') > 90) {
+            $excerpt = rtrim(mb_substr($excerpt, 0, 90, 'UTF-8')) . '…';
+        }
+        $favored[] = [
+            'id'            => (int) $entryId,
+            'title'         => $entry->title ? ApiResponse::decodeLabel($entry->title->title) : null,
+            'titleId'       => $entry->title ? (int) $entry->title->id : null,
+            'excerpt'       => $excerpt,
+            'favoriteCount' => $favCount,
+        ];
+    }
+    $data['favoredEntries'] = $favored;
 
     if ((bool) Request::input('with_entries', false)) {
         $entries = Entry::with(['title', 'attachments'])->withCount('revision_history')
