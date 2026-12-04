@@ -30,7 +30,9 @@ function onStart()
         return Response::json(['unread' => (int) $unread]);
     }
 
-    ActivityLog::note($userId, 'mesajlarına baktı', true);
+    if (!Request::input('quiet')) {
+        ActivityLog::note($userId, 'mesajlarına baktı', true);
+    }
 
     $messages = Message::where('sender_id', $userId)
         ->orWhere('receiver_id', $userId)

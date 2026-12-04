@@ -1,0 +1,148 @@
+title = "API Chat Zurna"
+url = "/api/v1/chat/zurna"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\ChannelLine;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'], true)) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $userId = (int) $auth['user']->id;
+    if ($method === 'POST') {
+        return $this->postLine($userId);
+    }
+
+    return $this->loadChannel($userId);
+}
+
+function loadChannel($userId)
+{
+    $after = (int) Request::input('after', 0);
+    if ($after > 0) {
+        $rows = ChannelLine::where('channel', 'zurna')
+            ->where('id', '>', $after)
+            ->orderBy('id')
+            ->limit(100)
+            ->get();
+    } else {
+        $rows = ChannelLine::where('channel', 'zurna')
+            ->orderBy('id', 'desc')
+            ->limit(80)
+            ->get()
+            ->reverse()
+            ->values();
+        ActivityLog::note($userId, '#zurna kanalına baktı', true);
+    }
+
+    $names = [];
+    $ids = [];
+    foreach ($rows as $row) {
+        $ids[(int) $row->user_id] = true;
+    }
+    if ($ids) {
+        foreach (User::whereIn('id', array_keys($ids))->get() as $user) {
+            $names[(int) $user->id] = $user->username;
+        }
+    }
+
+    $lines = [];
+    foreach ($rows as $row) {
+        $uid = (int) $row->user_id;
+        $lines[] = [
+            'id'      => (int) $row->id,
+            'nick'    => isset($names[$uid]) ? $names[$uid] : '?',
+            'kind'    => $row->kind === 'action' ? 'action' : 'say',
+            'content' => $row->content,
+            'date'    => $row->created_at,
+        ];
+    }
+
+    return Response::json([
+        'channel' => '#zurna',
+        'lines'   => $lines,
+        'nicks'   => $this->nicks(),
+    ]);
+}
+
+function postLine($userId)
+{
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    $len = mb_strlen($content, 'UTF-8');
+    if ($len < 1 || $len > 500) {
+        return ApiResponse::validation('satır 1-500 karakter olmalı.');
+    }
+
+    $kind = array_get($input, 'kind') === 'action' ? 'action' : 'say';
+    $line = new ChannelLine();
+    $line->channel = 'zurna';
+    $line->user_id = $userId;
+    $line->kind = $kind;
+    $line->content = $content;
+    $line->created_at = date('Y-m-d H:i:s');
+    $line->save();
+    ActivityLog::note($userId, '#zurna kanalına yazdı');
+
+    $user = User::find($userId);
+
+    return Response::json([
+        'id'      => (int) $line->id,
+        'nick'    => $user ? $user->username : '?',
+        'kind'    => $kind,
+        'content' => $line->content,
+        'date'    => $line->created_at,
+    ], 201);
+}
+
+function nicks()
+{
+    $lastMap = [];
+    $latest = DB::table('livstag_neobaraka_activity_logs')
+        ->select('user_id', DB::raw('MAX(created_at) as last_at'))
+        ->groupBy('user_id')
+        ->get();
+    foreach ($latest as $row) {
+        $lastMap[(int) $row->user_id] = (string) $row->created_at;
+    }
+
+    $now = time();
+    $nicks = [];
+    foreach (User::orderBy('username')->get() as $user) {
+        $uid = (int) $user->id;
+        $last = isset($lastMap[$uid]) ? $lastMap[$uid] : null;
+        $stamp = $last ? strtotime($last) : 0;
+        $nicks[] = [
+            'username' => $user->username,
+            'online'   => $stamp && ($now - $stamp) < 600,
+            'lastAt'   => $last,
+        ];
+    }
+
+    usort($nicks, function ($a, $b) {
+        if ($a['online'] !== $b['online']) {
+            return $a['online'] ? -1 : 1;
+        }
+        return strcmp($a['username'], $b['username']);
+    });
+
+    return $nicks;
+}
+?>
+==
