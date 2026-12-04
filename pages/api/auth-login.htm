@@ -47,7 +47,7 @@ function onStart()
 
     if (!$user->hasVerifiedEmail()) {
         return Response::json(
-            ['error' => 'Önce @metu.edu.tr adresindeki doğrulama bağlantısına tıkla.', 'code' => 'email_unverified'],
+            ['error' => 'Önce e-postandaki doğrulama bağlantısına tıkla.', 'code' => 'email_unverified'],
             403
         );
     }
