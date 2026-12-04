@@ -30,6 +30,9 @@ function onStart()
     $entries = Entry::with(['author', 'title', 'attachments'])
         ->withCount('revision_history')
         ->whereIn('author_id', $ids)
+        ->where(function ($query) {
+            $query->where('is_anonymous', 0)->orWhereNull('is_anonymous');
+        })
         ->orderByDesc('id')
         ->limit($limit)
         ->get();

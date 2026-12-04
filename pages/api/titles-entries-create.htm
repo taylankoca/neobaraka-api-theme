@@ -40,17 +40,22 @@ function onStart()
         return ApiResponse::validation('Entry içeriği 1-10000 karakter olmalı.');
     }
 
+    $flag = array_get($input, 'anonymous', false);
+    $anonymous = ($flag === true || $flag === 1 || $flag === '1');
+
     $entry = new Entry();
-    $entry->title_id   = (int) $title->id;
-    $entry->author_id  = (int) $auth['user']->id;
-    $entry->content    = $content;
-    $entry->created_at = date('Y-m-d H:i:s');
+    $entry->title_id     = (int) $title->id;
+    $entry->author_id    = (int) $auth['user']->id;
+    $entry->is_anonymous = $anonymous ? 1 : 0;
+    $entry->content      = $content;
+    $entry->created_at   = date('Y-m-d H:i:s');
     $entry->save();
     $entry->load(['author', 'attachments']);
-    ActivityLog::note(
-        (int) $auth['user']->id,
-        '#' . (int) $entry->id . ' numaralı entry\'i girdi (' . ActivityLog::clip(ApiResponse::decodeLabel($title->title)) . ')'
-    );
+    $summary = '#' . (int) $entry->id . ' numaralı entry\'i girdi (' . ActivityLog::clip(ApiResponse::decodeLabel($title->title)) . ')';
+    if ($anonymous) {
+        $summary = 'gizli olarak ' . $summary;
+    }
+    ActivityLog::note((int) $auth['user']->id, $summary);
 
     return Response::json($entry->toPublicArray(), 201);
 }
