@@ -24,6 +24,12 @@ function onStart()
     }
 
     $userId = (int) $auth['user']->id;
+
+    if (Request::input('peek')) {
+        $unread = Message::where('receiver_id', $userId)->where('is_read', 0)->count();
+        return Response::json(['unread' => (int) $unread]);
+    }
+
     ActivityLog::note($userId, 'mesajlarına baktı', true);
 
     $messages = Message::where('sender_id', $userId)
