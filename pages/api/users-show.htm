@@ -30,11 +30,6 @@ function onStart()
 
     $data = $user->toPublicArray();
     $auth = JwtAuth::authenticate();
-    $viewerId = JwtAuth::optionalUserId();
-    $self = $viewerId && (int) $viewerId === (int) $user->id;
-    if ($self) {
-        $data['entryCount'] = (int) Entry::where('author_id', $user->id)->count();
-    }
     $data['following'] = false;
     if ($auth['ok'] && (int) $auth['user']->id !== (int) $user->id) {
         $data['following'] = Follower::where('follower_id', (int) $auth['user']->id)
@@ -42,16 +37,14 @@ function onStart()
             ->exists();
     }
 
-    $received = function ($query) use ($user, $self) {
+    $received = function ($query) use ($user) {
         $query = $query->join('livstag_neobaraka_entries', 'livstag_neobaraka_entries.id', '=', 'livstag_neobaraka_favorites.entry_id')
             ->where('livstag_neobaraka_entries.author_id', (int) $user->id)
-            ->whereNull('livstag_neobaraka_entries.deleted_at');
-        if (!$self) {
-            $query->where(function ($inner) {
+            ->whereNull('livstag_neobaraka_entries.deleted_at')
+            ->where(function ($inner) {
                 $inner->where('livstag_neobaraka_entries.is_anonymous', 0)
                     ->orWhereNull('livstag_neobaraka_entries.is_anonymous');
             });
-        }
         return $query;
     };
     $data['favoriteCount'] = (int) $received(Favorite::query())->count();
@@ -91,13 +84,11 @@ function onStart()
 
     if ((bool) Request::input('with_entries', false)) {
         $entries = Entry::with(['title', 'attachments'])->withCount('revision_history')
-            ->where('author_id', $user->id);
-        if (!$self) {
-            $entries->where(function ($query) {
+            ->where('author_id', $user->id)
+            ->where(function ($query) {
                 $query->where('is_anonymous', 0)->orWhereNull('is_anonymous');
-            });
-        }
-        $entries = $entries->orderByDesc('id')->limit(50)->get();
+            })
+            ->orderByDesc('id')->limit(50)->get();
         Entry::attachEditRanges($entries);
 
         $out = [];
