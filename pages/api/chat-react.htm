@@ -1,0 +1,60 @@
+title = "API Chat Reaction"
+url = "/api/v1/chat/react"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\ChatReactions;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\ChannelLine;
+use Livstag\Neobaraka\Models\Message;
+
+function onStart()
+{
+    if (Request::method() !== 'POST') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $userId = (int) $auth['user']->id;
+    $input = ApiResponse::readInput();
+    $kind = (string) array_get($input, 'kind', '');
+    $id = (int) array_get($input, 'id', 0);
+    $reaction = array_get($input, 'reaction');
+    $reaction = $reaction === null ? '' : trim((string) $reaction);
+
+    if (!in_array($kind, ['line', 'msg'], true) || $id < 1) {
+        return ApiResponse::validation('Geçersiz mesaj.');
+    }
+    if ($reaction !== '' && !in_array($reaction, ChatReactions::keys(), true)) {
+        return ApiResponse::validation('Geçersiz tepki.');
+    }
+
+    if ($kind === 'line') {
+        $line = ChannelLine::where('channel', 'zurna')->where('id', $id)->first();
+        if (!$line) {
+            return ApiResponse::notFound('Mesaj');
+        }
+    } else {
+        $message = Message::where('id', $id)
+            ->where(function ($q) use ($userId) {
+                $q->where('sender_id', $userId)->orWhere('receiver_id', $userId);
+            })
+            ->first();
+        if (!$message) {
+            return ApiResponse::notFound('Mesaj');
+        }
+    }
+
+    ChatReactions::set($kind, $id, $userId, $reaction);
+
+    return Response::json(ChatReactions::one($kind, $id, $userId));
+}
+?>
+==

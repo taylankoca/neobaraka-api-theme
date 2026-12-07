@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\ChatReactions;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Message;
 use Livstag\Neobaraka\Models\User;
@@ -59,9 +60,17 @@ function loadConversation($meId, $peerId)
         ->where('is_read', false)
         ->update(['is_read' => true]);
 
+    $ids = [];
+    foreach ($messages as $msg) {
+        $ids[] = (int) $msg->id;
+    }
+    $reactions = ChatReactions::forIds('msg', $ids, $meId);
+
     $items = [];
     foreach ($messages as $msg) {
-        $items[] = $msg->toPublicArray();
+        $row = $msg->toPublicArray();
+        $row['reactions'] = isset($reactions[(int) $msg->id]) ? $reactions[(int) $msg->id] : ChatReactions::empty_state();
+        $items[] = $row;
     }
 
     return Response::json(['items' => $items]);
@@ -75,16 +84,38 @@ function sendMessage($meId, $peerId, $username)
         return ApiResponse::validation('Mesaj içeriği 1-5000 karakter olmalı.');
     }
 
+    $parentId = null;
+    $wanted = (int) array_get($input, 'parentId', 0);
+    if ($wanted > 0) {
+        $parent = Message::where('id', $wanted)
+            ->where(function ($q) use ($meId, $peerId) {
+                $q->where(function ($a) use ($meId, $peerId) {
+                    $a->where('sender_id', $meId)->where('receiver_id', $peerId);
+                })->orWhere(function ($b) use ($meId, $peerId) {
+                    $b->where('sender_id', $peerId)->where('receiver_id', $meId);
+                });
+            })
+            ->first();
+        if (!$parent) {
+            return ApiResponse::validation('Yanıtlanan mesaj bulunamadı.');
+        }
+        $parentId = $parent->parent_id ? (int) $parent->parent_id : (int) $parent->id;
+    }
+
     $msg = new Message();
     $msg->sender_id   = $meId;
     $msg->receiver_id = $peerId;
     $msg->content     = $content;
     $msg->is_read     = false;
+    $msg->parent_id   = $parentId;
     $msg->created_at  = date('Y-m-d H:i:s');
     $msg->save();
     ActivityLog::note($meId, '@' . $username . ' ile olan mesaj thread\'ine #' . (int) $msg->id . ' cevap yazdı');
 
-    return Response::json($msg->toPublicArray(), 201);
+    $row = $msg->toPublicArray();
+    $row['reactions'] = ChatReactions::empty_state();
+
+    return Response::json($row, 201);
 }
 ?>
 ==

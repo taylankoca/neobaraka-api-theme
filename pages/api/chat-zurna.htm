@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\ChatReactions;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\ChannelLine;
 use Livstag\Neobaraka\Models\User;
@@ -63,21 +64,32 @@ function loadChannel($userId)
     }
 
     $lines = [];
+    $oldest = 0;
     foreach ($rows as $row) {
         $uid = (int) $row->user_id;
+        if ($oldest === 0 || (int) $row->id < $oldest) {
+            $oldest = (int) $row->id;
+        }
         $lines[] = [
-            'id'      => (int) $row->id,
-            'nick'    => isset($names[$uid]) ? $names[$uid] : '?',
-            'kind'    => $row->kind === 'action' ? 'action' : 'say',
-            'content' => $row->content,
-            'date'    => $row->created_at,
+            'id'       => (int) $row->id,
+            'nick'     => isset($names[$uid]) ? $names[$uid] : '?',
+            'kind'     => $row->kind === 'action' ? 'action' : 'say',
+            'content'  => $row->content,
+            'date'     => $row->created_at,
+            'parentId' => $row->parent_id ? (int) $row->parent_id : null,
         ];
     }
 
+    $since = (int) Request::input('since', 0);
+    if ($since < 1) {
+        $since = $after > 0 ? $after : $oldest;
+    }
+
     return Response::json([
-        'channel' => '#zurna',
-        'lines'   => $lines,
-        'nicks'   => $this->nicks(),
+        'channel'   => '#zurna',
+        'lines'     => $lines,
+        'nicks'     => $this->nicks(),
+        'reactions' => (object) ChatReactions::forRange('line', $since, $userId),
     ]);
 }
 
@@ -90,24 +102,37 @@ function postLine($userId)
         return ApiResponse::validation('satır 1-500 karakter olmalı.');
     }
 
+    $parentId = null;
+    $wanted = (int) array_get($input, 'parentId', 0);
+    if ($wanted > 0) {
+        $parent = ChannelLine::where('channel', 'zurna')->where('id', $wanted)->first();
+        if (!$parent) {
+            return ApiResponse::validation('Yanıtlanan mesaj bulunamadı.');
+        }
+        $parentId = $parent->parent_id ? (int) $parent->parent_id : (int) $parent->id;
+    }
+
     $kind = array_get($input, 'kind') === 'action' ? 'action' : 'say';
     $line = new ChannelLine();
     $line->channel = 'zurna';
     $line->user_id = $userId;
     $line->kind = $kind;
     $line->content = $content;
+    $line->parent_id = $parentId;
     $line->created_at = date('Y-m-d H:i:s');
     $line->save();
-    ActivityLog::note($userId, '#zurna kanalına yazdı');
+    ActivityLog::note($userId, $parentId ? '#zurna kanalında bir mesaja yanıt yazdı' : '#zurna kanalına yazdı');
 
     $user = User::find($userId);
 
     return Response::json([
-        'id'      => (int) $line->id,
-        'nick'    => $user ? $user->username : '?',
-        'kind'    => $kind,
-        'content' => $line->content,
-        'date'    => $line->created_at,
+        'id'        => (int) $line->id,
+        'nick'      => $user ? $user->username : '?',
+        'kind'      => $kind,
+        'content'   => $line->content,
+        'date'      => $line->created_at,
+        'parentId'  => $parentId,
+        'reactions' => ChatReactions::empty_state(),
     ], 201);
 }
 
