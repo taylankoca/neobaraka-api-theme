@@ -32,6 +32,12 @@ function onStart()
         return Response::make('', 204);
     }
 
+    if (Request::input('peek')) {
+        return Response::json([
+            'unreadCount' => Notification::where('user_id', $userId)->where('is_read', false)->count(),
+        ]);
+    }
+
     ActivityLog::note($userId, 'bildirimlerine baktı', true);
 
     $notifications = Notification::with('actor')
