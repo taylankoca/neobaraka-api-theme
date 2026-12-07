@@ -25,6 +25,17 @@ function onStart()
         return ApiResponse::notFound('Dosya');
     }
 
+    $w = (int) Request::input('w', 0);
+    if ($w > 0 && $att->kind === 'image') {
+        $thumb = PhotoStore::thumbnail($path, 'att-' . (int) $att->id, $w);
+        if ($thumb) {
+            return Response::make(file_get_contents($thumb), 200, [
+                'Content-Type'  => 'image/jpeg',
+                'Cache-Control' => 'public, max-age=604800',
+            ]);
+        }
+    }
+
     $mime = $att->mime ?: 'application/octet-stream';
     $headers = [
         'Content-Type'  => $mime,
