@@ -1,4 +1,4 @@
-title = "API NeoBook Comment"
+title = "API neoprofile Comment"
 url = "/api/v1/neobook-comment/:id"
 layout = "default"
 ==
@@ -32,7 +32,7 @@ function onStart()
     }
 
     $comment->delete();
-    ActivityLog::note($viewerId, 'bir NeoBook yorumunu sildi');
+    ActivityLog::note($viewerId, 'bir neoprofile yorumunu sildi');
 
     return Response::make('', 204);
 }

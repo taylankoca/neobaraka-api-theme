@@ -1,4 +1,4 @@
-title = "API NeoBook Page"
+title = "API neoprofile Page"
 url = "/api/v1/neobook/:username"
 layout = "default"
 ==
@@ -45,7 +45,7 @@ function onStart()
             ->exists();
     }
 
-    ActivityLog::note((int) $viewer->id, '@' . $owner->username . ' kişisinin NeoBook sayfasına baktı', true);
+    ActivityLog::note((int) $viewer->id, '@' . $owner->username . ' kişisinin neoprofile sayfasına baktı', true);
 
     return Response::json([
         'user'     => $data,
@@ -95,8 +95,8 @@ function addComment($owner, $viewer)
     ActivityLog::note(
         (int) $viewer->id,
         (int) $viewer->id === (int) $owner->id
-            ? 'kendi NeoBook sayfasına yazdı'
-            : '@' . $owner->username . ' kişisinin NeoBook sayfasına yazdı'
+            ? 'kendi neoprofile sayfasına yazdı'
+            : '@' . $owner->username . ' kişisinin neoprofile sayfasına yazdı'
     );
 
     if ((int) $owner->id !== (int) $viewer->id) {
@@ -105,7 +105,7 @@ function addComment($owner, $viewer)
         $n->actor_id     = (int) $viewer->id;
         $n->type         = 'neobook';
         $n->reference_id = (int) $comment->id;
-        $n->content      = 'NeoBook sayfana yorum yazdı.';
+        $n->content      = 'neoprofile sayfana yorum yazdı.';
         $n->is_read      = false;
         $n->save();
     }

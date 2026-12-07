@@ -1,4 +1,4 @@
-title = "API NeoBook People"
+title = "API neoprofile People"
 url = "/api/v1/neobook"
 layout = "default"
 ==
@@ -47,7 +47,7 @@ function onStart()
         ];
     }
 
-    ActivityLog::note((int) $auth['user']->id, 'NeoBook\'a baktı', true);
+    ActivityLog::note((int) $auth['user']->id, 'neoprofile\'a baktı', true);
 
     return Response::json(['items' => $items]);
 }
