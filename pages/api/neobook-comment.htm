@@ -1,0 +1,40 @@
+title = "API NeoBook Comment"
+url = "/api/v1/neobook-comment/:id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\ProfileComment;
+
+function onStart()
+{
+    if (Request::method() !== 'DELETE') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    $viewerId = (int) $auth['user']->id;
+
+    $comment = ProfileComment::find((int) $this->param('id'));
+    if (!$comment) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    if ($viewerId !== (int) $comment->author_id && $viewerId !== (int) $comment->profile_id) {
+        return Response::json(['error' => 'Bu yorumu silemezsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $comment->delete();
+    ActivityLog::note($viewerId, 'bir NeoBook yorumunu sildi');
+
+    return Response::make('', 204);
+}
+?>
+==

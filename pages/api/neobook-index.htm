@@ -1,0 +1,55 @@
+title = "API NeoBook People"
+url = "/api/v1/neobook"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\Avatars;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $users = User::whereNotNull('email_verified_at')->orderBy('username')->get();
+    Avatars::load($users->pluck('id')->all());
+
+    $counts = [];
+    foreach (DB::table('livstag_neobaraka_profile_comments')
+        ->whereNull('deleted_at')
+        ->select('profile_id', DB::raw('COUNT(*) as total'))
+        ->groupBy('profile_id')
+        ->get() as $row) {
+        $counts[(int) $row->profile_id] = (int) $row->total;
+    }
+
+    $items = [];
+    foreach ($users as $user) {
+        $items[] = [
+            'username'     => ApiResponse::decodeLabel($user->username),
+            'fullName'     => $user->full_name,
+            'dept'         => $user->dept,
+            'gradYear'     => $user->grad_year,
+            'avatar'       => Avatars::urlFor($user->id),
+            'commentCount' => isset($counts[(int) $user->id]) ? $counts[(int) $user->id] : 0,
+        ];
+    }
+
+    ActivityLog::note((int) $auth['user']->id, 'NeoBook\'a baktı', true);
+
+    return Response::json(['items' => $items]);
+}
+?>
+==

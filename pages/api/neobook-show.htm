@@ -1,0 +1,116 @@
+title = "API NeoBook Page"
+url = "/api/v1/neobook/:username"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\Avatars;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Follower;
+use Livstag\Neobaraka\Models\Notification;
+use Livstag\Neobaraka\Models\ProfileComment;
+use Livstag\Neobaraka\Models\User;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'], true)) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    $viewer = $auth['user'];
+
+    $username = strtolower(trim(ApiResponse::decodeLabel((string) $this->param('username'))));
+    $owner = $username === '' ? null : User::where('username', $username)->first();
+    if (!$owner || !$owner->hasVerifiedEmail()) {
+        return ApiResponse::notFound('Kullanıcı');
+    }
+
+    if ($method === 'POST') {
+        return $this->addComment($owner, $viewer);
+    }
+
+    $data = $owner->toPublicArray();
+    $data['following'] = false;
+    if ((int) $viewer->id !== (int) $owner->id) {
+        $data['following'] = Follower::where('follower_id', (int) $viewer->id)
+            ->where('followed_id', (int) $owner->id)
+            ->exists();
+    }
+
+    ActivityLog::note((int) $viewer->id, '@' . $owner->username . ' kişisinin NeoBook sayfasına baktı', true);
+
+    return Response::json([
+        'user'     => $data,
+        'comments' => $this->loadComments($owner, $viewer),
+    ]);
+}
+
+function loadComments($owner, $viewer)
+{
+    $rows = ProfileComment::with('author')
+        ->where('profile_id', (int) $owner->id)
+        ->orderByDesc('id')
+        ->limit(300)
+        ->get()
+        ->reverse()
+        ->values();
+
+    $ids = [];
+    foreach ($rows as $row) {
+        $ids[] = (int) $row->author_id;
+    }
+    Avatars::load($ids);
+
+    $out = [];
+    foreach ($rows as $row) {
+        $out[] = $row->toPublicArray((int) $viewer->id);
+    }
+    return $out;
+}
+
+function addComment($owner, $viewer)
+{
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    $len = mb_strlen($content, 'UTF-8');
+    if ($len < 1 || $len > 5000) {
+        return ApiResponse::validation('Yorum 1-5000 karakter olmalı.');
+    }
+
+    $comment = new ProfileComment();
+    $comment->profile_id = (int) $owner->id;
+    $comment->author_id  = (int) $viewer->id;
+    $comment->content    = $content;
+    $comment->save();
+    $comment->load('author');
+
+    ActivityLog::note(
+        (int) $viewer->id,
+        (int) $viewer->id === (int) $owner->id
+            ? 'kendi NeoBook sayfasına yazdı'
+            : '@' . $owner->username . ' kişisinin NeoBook sayfasına yazdı'
+    );
+
+    if ((int) $owner->id !== (int) $viewer->id) {
+        $n = new Notification();
+        $n->user_id      = (int) $owner->id;
+        $n->actor_id     = (int) $viewer->id;
+        $n->type         = 'neobook';
+        $n->reference_id = (int) $comment->id;
+        $n->content      = 'NeoBook sayfana yorum yazdı.';
+        $n->is_read      = false;
+        $n->save();
+    }
+
+    return Response::json($comment->toPublicArray((int) $viewer->id), 201);
+}
+?>
+==
