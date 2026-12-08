@@ -43,8 +43,9 @@ function onStart()
     $fromId = null;
     $fromTitle = null;
     $fromSlug = null;
+    $stay = in_array(strtolower((string) Request::input('stay', '')), ['1', 'true', 'yes'], true);
     $bkzTarget = TitleMerge::soleBkzTarget($title);
-    if ($bkzTarget) {
+    if ($bkzTarget && !$stay) {
         $fromId = (int) $title->id;
         $fromTitle = ApiResponse::decodeLabel($title->title);
         $fromSlug = $title->slug;
@@ -78,6 +79,12 @@ function onStart()
         $payload['fromId'] = $fromId;
         $payload['fromTitle'] = $fromTitle;
         $payload['fromSlug'] = $fromSlug;
+    }
+    if ($stay && $bkzTarget) {
+        $payload['soleBkz'] = true;
+        $payload['toId'] = (int) $bkzTarget->id;
+        $payload['toTitle'] = ApiResponse::decodeLabel($bkzTarget->title);
+        $payload['toSlug'] = $bkzTarget->slug;
     }
     return Response::json($payload);
 }
