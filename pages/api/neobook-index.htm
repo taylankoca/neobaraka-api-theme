@@ -35,16 +35,6 @@ function onStart()
         $counts[(int) $row->profile_id] = (int) $row->total;
     }
 
-    // Son entry girenler en üstte (başlık listesindeki gibi).
-    $lastEntry = [];
-    foreach (DB::table('livstag_neobaraka_entries')
-        ->whereNull('deleted_at')
-        ->select('author_id', DB::raw('MAX(created_at) as last_at'))
-        ->groupBy('author_id')
-        ->get() as $row) {
-        $lastEntry[(int) $row->author_id] = isset($row->last_at) ? (string) $row->last_at : '';
-    }
-
     $items = [];
     foreach ($users as $user) {
         $uid = (int) $user->id;
@@ -55,20 +45,16 @@ function onStart()
             'gradYear'     => $user->grad_year,
             'avatar'       => Avatars::urlFor($uid),
             'commentCount' => isset($counts[$uid]) ? $counts[$uid] : 0,
-            '_last'        => isset($lastEntry[$uid]) ? $lastEntry[$uid] : '',
         ];
     }
 
+    // En çok yorum alanlar üstte; eşitlikte nickname.
     usort($items, function ($a, $b) {
-        if ($a['_last'] !== $b['_last']) {
-            return strcmp($b['_last'], $a['_last']);
+        if ($a['commentCount'] !== $b['commentCount']) {
+            return $b['commentCount'] - $a['commentCount'];
         }
         return strcasecmp($a['username'], $b['username']);
     });
-    foreach ($items as &$item) {
-        unset($item['_last']);
-    }
-    unset($item);
 
     ActivityLog::note((int) $auth['user']->id, 'neoprofile\'a baktı', true);
 
