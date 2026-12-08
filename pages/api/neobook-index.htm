@@ -23,7 +23,7 @@ function onStart()
         return ApiResponse::unauthorized($auth['body']);
     }
 
-    $users = User::whereNotNull('email_verified_at')->orderBy('username')->get();
+    $users = User::whereNotNull('email_verified_at')->get();
     Avatars::load($users->pluck('id')->all());
 
     $counts = [];
@@ -35,17 +35,40 @@ function onStart()
         $counts[(int) $row->profile_id] = (int) $row->total;
     }
 
+    // Son entry girenler en üstte (başlık listesindeki gibi).
+    $lastEntry = [];
+    foreach (DB::table('livstag_neobaraka_entries')
+        ->whereNull('deleted_at')
+        ->select('author_id', DB::raw('MAX(created_at) as last_at'))
+        ->groupBy('author_id')
+        ->get() as $row) {
+        $lastEntry[(int) $row->author_id] = isset($row->last_at) ? (string) $row->last_at : '';
+    }
+
     $items = [];
     foreach ($users as $user) {
+        $uid = (int) $user->id;
         $items[] = [
             'username'     => ApiResponse::decodeLabel($user->username),
             'fullName'     => $user->full_name,
             'dept'         => $user->dept,
             'gradYear'     => $user->grad_year,
-            'avatar'       => Avatars::urlFor($user->id),
-            'commentCount' => isset($counts[(int) $user->id]) ? $counts[(int) $user->id] : 0,
+            'avatar'       => Avatars::urlFor($uid),
+            'commentCount' => isset($counts[$uid]) ? $counts[$uid] : 0,
+            '_last'        => isset($lastEntry[$uid]) ? $lastEntry[$uid] : '',
         ];
     }
+
+    usort($items, function ($a, $b) {
+        if ($a['_last'] !== $b['_last']) {
+            return strcmp($b['_last'], $a['_last']);
+        }
+        return strcasecmp($a['username'], $b['username']);
+    });
+    foreach ($items as &$item) {
+        unset($item['_last']);
+    }
+    unset($item);
 
     ActivityLog::note((int) $auth['user']->id, 'neoprofile\'a baktı', true);
 
