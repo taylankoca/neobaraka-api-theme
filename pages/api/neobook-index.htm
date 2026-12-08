@@ -1,4 +1,4 @@
-title = "API neoprofile People"
+title = "API NeoProfile People"
 url = "/api/v1/neobook"
 layout = "default"
 ==
@@ -48,7 +48,7 @@ function onStart()
         ];
     }
 
-    // En çok yorum alanlar üstte; eşitlikte nickname.
+    // Most commented profiles first; nickname tie-break.
     usort($items, function ($a, $b) {
         if ($a['commentCount'] !== $b['commentCount']) {
             return $b['commentCount'] - $a['commentCount'];
@@ -56,7 +56,7 @@ function onStart()
         return strcasecmp($a['username'], $b['username']);
     });
 
-    ActivityLog::note((int) $auth['user']->id, 'neoprofile\'a baktı', true);
+    ActivityLog::note((int) $auth['user']->id, 'neoprofile listesine bakti', true);
 
     return Response::json(['items' => $items]);
 }
