@@ -6,6 +6,7 @@ layout = "default"
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\TitleMerge;
 use Livstag\Neobaraka\Models\Entry;
 use Livstag\Neobaraka\Models\Title;
 
@@ -36,7 +37,18 @@ function onStart()
         $title = Title::where('slug', $encoded)->orWhere('title', $encoded)->first();
     }
     if (!$title) {
-        return ApiResponse::notFound('Başlık');
+        return ApiResponse::notFound('Baslik');
+    }
+
+    $fromId = null;
+    $fromTitle = null;
+    $fromSlug = null;
+    $bkzTarget = TitleMerge::soleBkzTarget($title);
+    if ($bkzTarget) {
+        $fromId = (int) $title->id;
+        $fromTitle = ApiResponse::decodeLabel($title->title);
+        $fromSlug = $title->slug;
+        $title = $bkzTarget;
     }
 
     $sort = (string) Request::input('sort', 'old');
@@ -55,12 +67,19 @@ function onStart()
         $items[] = $entry->toPublicArray();
     }
 
-    return Response::json([
+    $payload = [
         'id'      => (int) $title->id,
         'title'   => ApiResponse::decodeLabel($title->title),
         'slug'    => $title->slug,
         'entries' => $items,
-    ]);
+    ];
+    if ($fromId) {
+        $payload['redirect'] = true;
+        $payload['fromId'] = $fromId;
+        $payload['fromTitle'] = $fromTitle;
+        $payload['fromSlug'] = $fromSlug;
+    }
+    return Response::json($payload);
 }
 ?>
 ==
