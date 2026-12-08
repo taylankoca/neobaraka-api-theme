@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Models\Entry;
 use Livstag\Neobaraka\Models\User;
 
 function onStart()
@@ -20,7 +21,11 @@ function onStart()
         return User::whereNotNull('email_verified_at')->count();
     });
 
-    return Response::json(['members' => $members])
+    $entries = (int) Cache::remember('nb:stats:entries', 5, function () {
+        return Entry::count();
+    });
+
+    return Response::json(['members' => $members, 'entries' => $entries])
         ->header('Cache-Control', 'public, max-age=120');
 }
 ?>
