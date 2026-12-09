@@ -15,16 +15,19 @@ function onStart()
         return ApiResponse::methodNotAllowed();
     }
 
+    $lang = NeoCourse::normalizeLang((string) Request::input('lang', 'en'));
     $userId = JwtAuth::optionalUserId();
     $xpMap = $userId ? NeoCourse::courseXpMap($userId) : [];
     $courses = [];
-    foreach (NeoCourse::catalog() as $course) {
+    foreach (NeoCourse::localizedCatalog($lang) as $course) {
         $chapters = [];
         foreach ($course['chapters'] as $ch) {
             $chapters[] = [
                 'id' => $ch['id'],
                 'lessonId' => $ch['lessonId'],
                 'title' => $ch['title'],
+                'titleEn' => $ch['titleEn'],
+                'titleTr' => $ch['titleTr'],
                 'blurb' => $ch['blurb'],
                 'questionCount' => (int) $ch['questionCount'],
                 'xp' => isset($xpMap[$ch['lessonId']]) ? (int) $xpMap[$ch['lessonId']] : 0,
@@ -34,12 +37,15 @@ function onStart()
             'id' => $course['id'],
             'code' => $course['code'],
             'title' => $course['title'],
+            'titleEn' => $course['titleEn'],
+            'titleTr' => $course['titleTr'],
             'blurb' => $course['blurb'],
             'chapters' => $chapters,
         ];
     }
 
     return Response::json([
+        'lang' => $lang,
         'courses' => $courses,
         'loggedIn' => (bool) $userId,
     ]);

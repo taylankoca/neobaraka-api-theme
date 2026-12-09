@@ -18,8 +18,7 @@ function onStart()
     }
 
     $lessonId = trim((string) $this->param('lesson_id'));
-    $meta = NeoCourse::lessonMeta($lessonId);
-    if (!$meta) {
+    if (!NeoCourse::lessonMeta($lessonId, 'en')) {
         return ApiResponse::notFound('Lesson');
     }
 
@@ -27,10 +26,12 @@ function onStart()
         return $this->submitAnswer($lessonId);
     }
 
+    $lang = NeoCourse::normalizeLang((string) Request::input('lang', 'en'));
     $userId = JwtAuth::optionalUserId();
     $payload = [
-        'lesson' => $meta,
-        'questions' => NeoCourse::publicQuestions($lessonId),
+        'lang' => $lang,
+        'lesson' => NeoCourse::lessonMeta($lessonId, $lang),
+        'questions' => NeoCourse::publicQuestions($lessonId, $lang),
         'progress' => $userId
             ? NeoCourse::progressFor($userId, $lessonId)
             : [
@@ -61,8 +62,9 @@ function submitAnswer($lessonId)
     $body = ApiResponse::readInput();
     $questionId = trim((string) array_get($body, 'questionId', ''));
     $choice = array_get($body, 'choice', -1);
+    $lang = NeoCourse::normalizeLang((string) array_get($body, 'lang', Request::input('lang', 'en')));
 
-    $result = NeoCourse::answer((int) $auth['user']->id, $lessonId, $questionId, $choice);
+    $result = NeoCourse::answer((int) $auth['user']->id, $lessonId, $questionId, $choice, $lang);
     if (!$result['ok']) {
         return Response::json(
             ['error' => $result['error'], 'code' => 'bad_answer'],
