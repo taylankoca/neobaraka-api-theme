@@ -1,0 +1,87 @@
+title = "API NeoCourse Lesson"
+url = "/api/v1/neocourse/lessons/:lesson_id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\NeoCourse;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['GET', 'POST'], true)) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $lessonId = trim((string) $this->param('lesson_id'));
+    $meta = NeoCourse::lessonMeta($lessonId);
+    if (!$meta) {
+        return ApiResponse::notFound('Lesson');
+    }
+
+    if ($method === 'POST') {
+        return $this->submitAnswer($lessonId);
+    }
+
+    $userId = JwtAuth::optionalUserId();
+    $payload = [
+        'lesson' => $meta,
+        'questions' => NeoCourse::publicQuestions($lessonId),
+        'progress' => $userId
+            ? NeoCourse::progressFor($userId, $lessonId)
+            : [
+                'xp' => 0,
+                'correctCount' => 0,
+                'attemptCount' => 0,
+                'answered' => [],
+                'totalQuestions' => count(NeoCourse::lessonQuestions($lessonId)),
+            ],
+        'friends' => $userId ? NeoCourse::friendsBoard($userId, $lessonId) : [],
+        'loggedIn' => (bool) $userId,
+    ];
+
+    if ($userId) {
+        ActivityLog::note((int) $userId, 'neocourse dersine bakti: ' . $lessonId, true);
+    }
+
+    return Response::json($payload);
+}
+
+function submitAnswer($lessonId)
+{
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $body = ApiResponse::readInput();
+    $questionId = trim((string) array_get($body, 'questionId', ''));
+    $choice = array_get($body, 'choice', -1);
+
+    $result = NeoCourse::answer((int) $auth['user']->id, $lessonId, $questionId, $choice);
+    if (!$result['ok']) {
+        return Response::json(
+            ['error' => $result['error'], 'code' => 'bad_answer'],
+            400
+        );
+    }
+
+    ActivityLog::note(
+        (int) $auth['user']->id,
+        'neocourse cevap: ' . $lessonId . ' / ' . $questionId . ($result['correct'] ? ' dogru' : ' yanlis')
+    );
+
+    return Response::json([
+        'correct' => (bool) $result['correct'],
+        'xpGained' => (int) $result['xpGained'],
+        'explain' => $result['explain'],
+        'progress' => $result['progress'],
+        'friends' => $result['friends'],
+    ]);
+}
+?>
+==

@@ -1,0 +1,48 @@
+title = "API NeoCourse Catalog"
+url = "/api/v1/neocourse"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Classes\NeoCourse;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $userId = JwtAuth::optionalUserId();
+    $xpMap = $userId ? NeoCourse::courseXpMap($userId) : [];
+    $courses = [];
+    foreach (NeoCourse::catalog() as $course) {
+        $chapters = [];
+        foreach ($course['chapters'] as $ch) {
+            $chapters[] = [
+                'id' => $ch['id'],
+                'lessonId' => $ch['lessonId'],
+                'title' => $ch['title'],
+                'blurb' => $ch['blurb'],
+                'questionCount' => (int) $ch['questionCount'],
+                'xp' => isset($xpMap[$ch['lessonId']]) ? (int) $xpMap[$ch['lessonId']] : 0,
+            ];
+        }
+        $courses[] = [
+            'id' => $course['id'],
+            'code' => $course['code'],
+            'title' => $course['title'],
+            'blurb' => $course['blurb'],
+            'chapters' => $chapters,
+        ];
+    }
+
+    return Response::json([
+        'courses' => $courses,
+        'loggedIn' => (bool) $userId,
+    ]);
+}
+?>
+==
