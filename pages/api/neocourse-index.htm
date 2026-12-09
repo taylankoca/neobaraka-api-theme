@@ -47,6 +47,7 @@ function onStart()
     return Response::json([
         'lang' => $lang,
         'courses' => $courses,
+        'fame' => NeoCourse::hallOfFame(25, $userId),
         'loggedIn' => (bool) $userId,
     ]);
 }
