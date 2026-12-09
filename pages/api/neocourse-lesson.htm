@@ -63,8 +63,10 @@ function submitAnswer($lessonId)
     $questionId = trim((string) array_get($body, 'questionId', ''));
     $choice = array_get($body, 'choice', -1);
     $lang = NeoCourse::normalizeLang((string) array_get($body, 'lang', Request::input('lang', 'en')));
+    $practiceFlag = array_get($body, 'practice', false);
+    $practice = ($practiceFlag === true || $practiceFlag === 1 || $practiceFlag === '1');
 
-    $result = NeoCourse::answer((int) $auth['user']->id, $lessonId, $questionId, $choice, $lang);
+    $result = NeoCourse::answer((int) $auth['user']->id, $lessonId, $questionId, $choice, $lang, $practice);
     if (!$result['ok']) {
         return Response::json(
             ['error' => $result['error'], 'code' => 'bad_answer'],
