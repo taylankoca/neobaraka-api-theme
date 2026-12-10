@@ -6,6 +6,7 @@ layout = "default"
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\AdminAlert;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Entry;
@@ -43,9 +44,12 @@ function onStart()
     $flag = array_get($input, 'anonymous', false);
     $anonymous = ($flag === true || $flag === 1 || $flag === '1');
 
+    $authorId = (int) $auth['user']->id;
+    $isFirst = Entry::where('author_id', $authorId)->count() === 0;
+
     $entry = new Entry();
     $entry->title_id     = (int) $title->id;
-    $entry->author_id    = (int) $auth['user']->id;
+    $entry->author_id    = $authorId;
     $entry->is_anonymous = $anonymous ? 1 : 0;
     $entry->content      = $content;
     $entry->created_at   = date('Y-m-d H:i:s');
@@ -55,7 +59,18 @@ function onStart()
     if ($anonymous) {
         $summary = 'gizli olarak ' . $summary;
     }
-    ActivityLog::note((int) $auth['user']->id, $summary);
+    ActivityLog::note($authorId, $summary);
+
+    if ($isFirst) {
+        try {
+            AdminAlert::notify('first_entry', $auth['user'], [
+                'entryId' => (int) $entry->id,
+                'title'   => ApiResponse::decodeLabel($title->title),
+            ]);
+        } catch (\Throwable $e) {
+            \Log::warning('neobaraka admin first_entry alert: ' . $e->getMessage());
+        }
+    }
 
     return Response::json($entry->toPublicArray(), 201);
 }

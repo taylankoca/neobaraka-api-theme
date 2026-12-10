@@ -6,6 +6,7 @@ layout = "default"
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\AdminAlert;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Classes\RateLimit;
@@ -34,6 +35,11 @@ function onStart()
 
     $user->markEmailVerified();
     ActivityLog::note((int) $user->id, 'e-postasını doğruladı');
+    try {
+        AdminAlert::notify('activate', $user);
+    } catch (\Throwable $e) {
+        \Log::warning('neobaraka admin activate alert: ' . $e->getMessage());
+    }
     $tokenData = JwtAuth::issue((int) $user->id);
     $data = $user->toPublicArray();
     $data['email'] = $user->email;
