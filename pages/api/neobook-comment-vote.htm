@@ -1,0 +1,86 @@
+title = "API Vote neoprofile Comment"
+url = "/api/v1/neobook-comment/:id/vote"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Notification;
+use Livstag\Neobaraka\Models\ProfileComment;
+use Livstag\Neobaraka\Models\ProfileCommentVote;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['POST', 'DELETE'], true)) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $comment = ProfileComment::find((int) $raw);
+    if (!$comment) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    if ($method === 'DELETE') {
+        ProfileCommentVote::where('comment_id', $comment->id)->where('user_id', $userId)->delete();
+        ActivityLog::note($userId, 'bir neoprofile yorumundaki oyunu geri aldı');
+        return Response::json(['score' => (int) $comment->vote_score, 'vote' => null]);
+    }
+
+    $input = ApiResponse::readInput();
+    $direction = strtolower((string) array_get($input, 'direction', ''));
+    if (!in_array($direction, ['up', 'down'], true)) {
+        return ApiResponse::validation('direction "up" veya "down" olmalı.');
+    }
+
+    if ((int) $comment->author_id === $userId) {
+        return Response::json(
+            ['error' => 'Kendi yorumuna oy veremezsin.', 'code' => 'self_vote_forbidden'],
+            403
+        );
+    }
+
+    $vote = ProfileCommentVote::where('comment_id', $comment->id)->where('user_id', $userId)->first();
+    if ($vote) {
+        $vote->vote_type = $direction;
+        $vote->save();
+    } else {
+        $vote = new ProfileCommentVote();
+        $vote->comment_id = (int) $comment->id;
+        $vote->user_id    = $userId;
+        $vote->vote_type  = $direction;
+        $vote->created_at = date('Y-m-d H:i:s');
+        $vote->save();
+
+        $n = new Notification();
+        $n->user_id      = (int) $comment->author_id;
+        $n->actor_id     = $userId;
+        $n->type         = 'vote';
+        $n->reference_id = (int) $comment->id;
+        $n->content      = 'neoprofile yorumuna ' . $direction . '-vote verildi.';
+        $n->is_read      = false;
+        $n->created_at   = date('Y-m-d H:i:s');
+        $n->save();
+    }
+
+    $word = $direction === 'up' ? 'artı' : 'eksi';
+    ActivityLog::note($userId, 'bir neoprofile yorumuna ' . $word . ' verdi');
+    return Response::json(['score' => (int) $comment->vote_score, 'vote' => $direction]);
+}
+?>
+==

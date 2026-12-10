@@ -12,6 +12,7 @@ use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Follower;
 use Livstag\Neobaraka\Models\Notification;
 use Livstag\Neobaraka\Models\ProfileComment;
+use Livstag\Neobaraka\Models\ProfileCommentFavorite;
 use Livstag\Neobaraka\Models\User;
 
 function onStart()
@@ -56,6 +57,7 @@ function onStart()
 function loadComments($owner, $viewer)
 {
     $rows = ProfileComment::with('author')
+        ->withCount('revision_history')
         ->where('profile_id', (int) $owner->id)
         ->orderByDesc('id')
         ->limit(300)
@@ -68,10 +70,25 @@ function loadComments($owner, $viewer)
         $ids[] = (int) $row->author_id;
     }
     Avatars::load($ids);
+    ProfileComment::attachEditRanges($rows);
+
+    $viewerId = (int) $viewer->id;
+    $favIds = [];
+    if ($viewerId > 0 && $rows->count()) {
+        $commentIds = [];
+        foreach ($rows as $row) {
+            $commentIds[] = (int) $row->id;
+        }
+        $favIds = ProfileCommentFavorite::where('user_id', $viewerId)
+            ->whereIn('comment_id', $commentIds)
+            ->pluck('comment_id')
+            ->map(function ($id) { return (int) $id; })
+            ->all();
+    }
 
     $out = [];
     foreach ($rows as $row) {
-        $out[] = $row->toPublicArray((int) $viewer->id);
+        $out[] = $row->toPublicArray($viewerId, $favIds);
     }
     return $out;
 }
@@ -91,6 +108,7 @@ function addComment($owner, $viewer)
     $comment->content    = $content;
     $comment->save();
     $comment->load('author');
+    $comment->loadCount('revision_history');
 
     ActivityLog::note(
         (int) $viewer->id,

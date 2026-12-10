@@ -1,0 +1,70 @@
+title = "API Favorite neoprofile Comment"
+url = "/api/v1/neobook-comment/:id/favorite"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Notification;
+use Livstag\Neobaraka\Models\ProfileComment;
+use Livstag\Neobaraka\Models\ProfileCommentFavorite;
+
+function onStart()
+{
+    $method = Request::method();
+    if (!in_array($method, ['POST', 'DELETE'], true)) {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $comment = ProfileComment::find((int) $raw);
+    if (!$comment) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $userId = (int) $auth['user']->id;
+
+    if ($method === 'DELETE') {
+        ProfileCommentFavorite::where('user_id', $userId)->where('comment_id', $comment->id)->delete();
+        ActivityLog::note($userId, 'bir neoprofile yorumunu favoriden çıkardı');
+        return Response::json(['favorited' => false]);
+    }
+
+    $existing = ProfileCommentFavorite::where('user_id', $userId)->where('comment_id', $comment->id)->first();
+    if (!$existing) {
+        $fav = new ProfileCommentFavorite();
+        $fav->user_id    = $userId;
+        $fav->comment_id = (int) $comment->id;
+        $fav->created_at = date('Y-m-d H:i:s');
+        $fav->save();
+
+        if ((int) $comment->author_id !== $userId) {
+            $n = new Notification();
+            $n->user_id      = (int) $comment->author_id;
+            $n->actor_id     = $userId;
+            $n->type         = 'fav';
+            $n->reference_id = (int) $comment->id;
+            $n->content      = 'neoprofile yorumun favorilere eklendi.';
+            $n->is_read      = false;
+            $n->created_at   = date('Y-m-d H:i:s');
+            $n->save();
+        }
+        ActivityLog::note($userId, 'bir neoprofile yorumunu favoriledi');
+    }
+
+    return Response::json(['favorited' => true]);
+}
+?>
+==

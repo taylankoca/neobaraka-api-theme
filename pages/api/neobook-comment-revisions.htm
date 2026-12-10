@@ -1,0 +1,40 @@
+title = "API neoprofile Comment Revisions"
+url = "/api/v1/neobook-comment/:id/revisions"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\ProfileComment;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $comment = ProfileComment::find((int) $raw);
+    if (!$comment) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    if ((int) $auth['user']->id !== (int) $comment->author_id) {
+        return Response::json(['error' => 'Sadece kendi yorum geçmişini görebilirsin.', 'code' => 'forbidden'], 403);
+    }
+
+    return Response::json(['items' => $comment->revisionsPublicArray()]);
+}
+?>
+==

@@ -12,7 +12,8 @@ use Livstag\Neobaraka\Models\ProfileComment;
 
 function onStart()
 {
-    if (Request::method() !== 'DELETE') {
+    $method = Request::method();
+    if (!in_array($method, ['PATCH', 'PUT', 'DELETE'], true)) {
         return ApiResponse::methodNotAllowed();
     }
 
@@ -22,19 +23,48 @@ function onStart()
     }
     $viewerId = (int) $auth['user']->id;
 
-    $comment = ProfileComment::find((int) $this->param('id'));
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $comment = ProfileComment::with('author')->withCount('revision_history')->find((int) $raw);
     if (!$comment) {
         return ApiResponse::notFound('Yorum');
     }
 
-    if ($viewerId !== (int) $comment->author_id && $viewerId !== (int) $comment->profile_id) {
-        return Response::json(['error' => 'Bu yorumu silemezsin.', 'code' => 'forbidden'], 403);
+    if ($method === 'DELETE') {
+        if ($viewerId !== (int) $comment->author_id && $viewerId !== (int) $comment->profile_id) {
+            return Response::json(['error' => 'Bu yorumu silemezsin.', 'code' => 'forbidden'], 403);
+        }
+        $comment->delete();
+        ActivityLog::note($viewerId, 'bir neoprofile yorumunu sildi');
+        return Response::make('', 204);
     }
 
-    $comment->delete();
-    ActivityLog::note($viewerId, 'bir neoprofile yorumunu sildi');
+    if ($viewerId !== (int) $comment->author_id) {
+        return Response::json(['error' => 'Sadece kendi yorumunu düzenleyebilirsin.', 'code' => 'forbidden'], 403);
+    }
 
-    return Response::make('', 204);
+    $input = ApiResponse::readInput();
+    $content = trim((string) array_get($input, 'content', ''));
+    $len = mb_strlen($content, 'UTF-8');
+    if ($len < 1 || $len > 5000) {
+        return ApiResponse::validation('Yorum 1-5000 karakter olmalı.');
+    }
+
+    ProfileComment::$revisionEditorId = $viewerId;
+    $comment->content = $content;
+    $comment->save();
+    ProfileComment::$revisionEditorId = null;
+    ActivityLog::note($viewerId, 'bir neoprofile yorumunu düzenledi');
+
+    $comment->load('author');
+    $comment->loadCount('revision_history');
+    unset($comment->attributes['first_edited_at'], $comment->attributes['last_edited_at']);
+    ProfileComment::attachEditRanges([$comment]);
+
+    return Response::json($comment->toPublicArray($viewerId));
 }
 ?>
 ==
