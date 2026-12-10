@@ -15,7 +15,8 @@ use Livstag\Neobaraka\Models\Favorite;
 
 function onStart()
 {
-    if (Request::method() !== 'DELETE') {
+    $method = Request::method();
+    if (!in_array($method, ['DELETE', 'POST'], true)) {
         return ApiResponse::methodNotAllowed();
     }
 
@@ -34,10 +35,28 @@ function onStart()
         return ApiResponse::notFound('Entry');
     }
     if ((int) $auth['user']->id !== (int) $entry->author_id) {
-        return Response::json(['error' => 'Bu entry\'yi kalici silemezsin.', 'code' => 'forbidden'], 403);
+        return Response::json(['error' => 'Bu entry icin yetkin yok.', 'code' => 'forbidden'], 403);
     }
 
     $id = (int) $entry->id;
+
+    if ($method === 'POST') {
+        $entry->restore();
+        ActivityLog::note((int) $auth['user']->id, '#' . $id . ' numaralı entry\'i geri getirdi');
+        $entry = Entry::with(['author', 'title', 'attachments'])->withCount('revision_history')->find($id);
+        if (!$entry) {
+            return Response::make('', 204);
+        }
+        Entry::attachEditRanges([$entry]);
+        $data = $entry->toPublicArray();
+        if ($entry->title) {
+            $data['title']   = ApiResponse::decodeLabel($entry->title->title);
+            $data['titleId'] = (int) $entry->title->id;
+            $data['slug']    = $entry->title->slug;
+        }
+        return Response::json($data);
+    }
+
     EntryVote::where('entry_id', $id)->delete();
     Favorite::where('entry_id', $id)->delete();
     EntryAttachment::where('entry_id', $id)->delete();

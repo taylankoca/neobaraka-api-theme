@@ -12,7 +12,8 @@ use Livstag\Neobaraka\Models\ProfileComment;
 
 function onStart()
 {
-    if (Request::method() !== 'DELETE') {
+    $method = Request::method();
+    if (!in_array($method, ['DELETE', 'POST'], true)) {
         return ApiResponse::methodNotAllowed();
     }
 
@@ -32,10 +33,17 @@ function onStart()
         return ApiResponse::notFound('Yorum');
     }
     if ($uid !== (int) $comment->author_id && $uid !== (int) $comment->profile_id) {
-        return Response::json(['error' => 'Bu yorumu kalici silemezsin.', 'code' => 'forbidden'], 403);
+        return Response::json(['error' => 'Bu yorum icin yetkin yok.', 'code' => 'forbidden'], 403);
     }
 
     $id = (int) $comment->id;
+
+    if ($method === 'POST') {
+        $comment->restore();
+        ActivityLog::note($uid, 'bir neoprofile yorumunu geri getirdi');
+        return Response::make('', 204);
+    }
+
     $comment->forceDelete();
     ActivityLog::note($uid, 'bir neoprofile yorumunu kalici sildi');
 
