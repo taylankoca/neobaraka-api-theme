@@ -24,6 +24,7 @@ function onStart()
     $uid = (int) $auth['user']->id;
 
     $entries = Entry::onlyTrashed()
+        ->whereNull('purged_at')
         ->with(['author', 'title', 'attachments'])
         ->withCount('revision_history')
         ->where('author_id', $uid)
@@ -46,6 +47,7 @@ function onStart()
     }
 
     $comments = ProfileComment::onlyTrashed()
+        ->whereNull('purged_at')
         ->with(['author', 'profile'])
         ->where(function ($q) use ($uid) {
             $q->where('author_id', $uid)->orWhere('profile_id', $uid);

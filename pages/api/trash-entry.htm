@@ -9,9 +9,6 @@ use Livstag\Neobaraka\Classes\ActivityLog;
 use Livstag\Neobaraka\Classes\ApiResponse;
 use Livstag\Neobaraka\Classes\JwtAuth;
 use Livstag\Neobaraka\Models\Entry;
-use Livstag\Neobaraka\Models\EntryAttachment;
-use Livstag\Neobaraka\Models\EntryVote;
-use Livstag\Neobaraka\Models\Favorite;
 
 function onStart()
 {
@@ -30,7 +27,9 @@ function onStart()
         return ApiResponse::notFound('Entry');
     }
 
-    $entry = Entry::onlyTrashed()->find((int) $raw);
+    $entry = Entry::onlyTrashed()
+        ->whereNull('purged_at')
+        ->find((int) $raw);
     if (!$entry) {
         return ApiResponse::notFound('Entry');
     }
@@ -57,11 +56,11 @@ function onStart()
         return Response::json($data);
     }
 
-    EntryVote::where('entry_id', $id)->delete();
-    Favorite::where('entry_id', $id)->delete();
-    EntryAttachment::where('entry_id', $id)->delete();
-    $entry->forceDelete();
-    ActivityLog::note((int) $auth['user']->id, '#' . $id . ' numaralı entry\'i kalici sildi');
+    // Keep the row forever: mark purged, do not forceDelete.
+    Entry::withTrashed()->where('id', $id)->update([
+        'purged_at' => date('Y-m-d H:i:s'),
+    ]);
+    ActivityLog::note((int) $auth['user']->id, '#' . $id . ' numaralı entry\'i cop kutusundan kaldirildi');
 
     return Response::make('', 204);
 }

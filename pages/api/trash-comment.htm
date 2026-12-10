@@ -28,7 +28,9 @@ function onStart()
         return ApiResponse::notFound('Yorum');
     }
 
-    $comment = ProfileComment::onlyTrashed()->find((int) $raw);
+    $comment = ProfileComment::onlyTrashed()
+        ->whereNull('purged_at')
+        ->find((int) $raw);
     if (!$comment) {
         return ApiResponse::notFound('Yorum');
     }
@@ -44,8 +46,10 @@ function onStart()
         return Response::make('', 204);
     }
 
-    $comment->forceDelete();
-    ActivityLog::note($uid, 'bir neoprofile yorumunu kalici sildi');
+    ProfileComment::withTrashed()->where('id', $id)->update([
+        'purged_at' => date('Y-m-d H:i:s'),
+    ]);
+    ActivityLog::note($uid, 'bir neoprofile yorumunu cop kutusundan kaldirildi');
 
     return Response::make('', 204);
 }
