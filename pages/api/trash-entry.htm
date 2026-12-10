@@ -1,0 +1,50 @@
+title = "API Trash Entry"
+url = "/api/v1/trash/entries/:id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\EntryAttachment;
+use Livstag\Neobaraka\Models\EntryVote;
+use Livstag\Neobaraka\Models\Favorite;
+
+function onStart()
+{
+    if (Request::method() !== 'DELETE') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Entry');
+    }
+
+    $entry = Entry::onlyTrashed()->find((int) $raw);
+    if (!$entry) {
+        return ApiResponse::notFound('Entry');
+    }
+    if ((int) $auth['user']->id !== (int) $entry->author_id) {
+        return Response::json(['error' => 'Bu entry\'yi kalici silemezsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $id = (int) $entry->id;
+    EntryVote::where('entry_id', $id)->delete();
+    Favorite::where('entry_id', $id)->delete();
+    EntryAttachment::where('entry_id', $id)->delete();
+    $entry->forceDelete();
+    ActivityLog::note((int) $auth['user']->id, '#' . $id . ' numaralı entry\'i kalici sildi');
+
+    return Response::make('', 204);
+}
+?>
+==

@@ -1,0 +1,81 @@
+title = "API Trash"
+url = "/api/v1/trash"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\Avatars;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\Entry;
+use Livstag\Neobaraka\Models\ProfileComment;
+
+function onStart()
+{
+    if (Request::method() !== 'GET') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    $uid = (int) $auth['user']->id;
+
+    $entries = Entry::onlyTrashed()
+        ->with(['author', 'title', 'attachments'])
+        ->withCount('revision_history')
+        ->where('author_id', $uid)
+        ->orderByDesc('deleted_at')
+        ->limit(200)
+        ->get();
+    Entry::attachEditRanges($entries);
+
+    $entryItems = [];
+    foreach ($entries as $entry) {
+        $data = $entry->toPublicArray();
+        if ($entry->title) {
+            $data['title']   = ApiResponse::decodeLabel($entry->title->title);
+            $data['titleId'] = (int) $entry->title->id;
+            $data['slug']    = $entry->title->slug;
+        }
+        $data['deletedAt'] = $entry->deleted_at;
+        $data['kind'] = 'entry';
+        $entryItems[] = $data;
+    }
+
+    $comments = ProfileComment::onlyTrashed()
+        ->with(['author', 'profile'])
+        ->where(function ($q) use ($uid) {
+            $q->where('author_id', $uid)->orWhere('profile_id', $uid);
+        })
+        ->orderByDesc('deleted_at')
+        ->limit(200)
+        ->get();
+
+    $ids = [];
+    foreach ($comments as $row) {
+        if ($row->author_id) {
+            $ids[] = (int) $row->author_id;
+        }
+    }
+    Avatars::load($ids);
+
+    $commentItems = [];
+    foreach ($comments as $row) {
+        $item = $row->toPublicArray($uid);
+        $profile = $row->profile;
+        $item['profile'] = $profile ? ApiResponse::decodeLabel($profile->username) : null;
+        $item['deletedAt'] = $row->deleted_at;
+        $item['kind'] = 'comment';
+        $commentItems[] = $item;
+    }
+
+    return Response::json([
+        'entries'  => $entryItems,
+        'comments' => $commentItems,
+    ]);
+}
+?>
+==

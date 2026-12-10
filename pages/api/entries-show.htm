@@ -13,7 +13,7 @@ use Livstag\Neobaraka\Models\Entry;
 function onStart()
 {
     $method = Request::method();
-    if (!in_array($method, ['GET', 'PATCH', 'PUT'])) {
+    if (!in_array($method, ['GET', 'PATCH', 'PUT', 'DELETE'])) {
         return ApiResponse::methodNotAllowed();
     }
 
@@ -43,7 +43,17 @@ function onStart()
         return ApiResponse::unauthorized($auth['body']);
     }
     if ((int) $auth['user']->id !== (int) $entry->author_id) {
-        return Response::json(['error' => 'Sadece kendi entry\'ni düzenleyebilirsin.', 'code' => 'forbidden'], 403);
+        $msg = $method === 'DELETE'
+            ? 'Sadece kendi entry\'ni silebilirsin.'
+            : 'Sadece kendi entry\'ni düzenleyebilirsin.';
+        return Response::json(['error' => $msg, 'code' => 'forbidden'], 403);
+    }
+
+    if ($method === 'DELETE') {
+        $id = (int) $entry->id;
+        $entry->delete();
+        ActivityLog::note((int) $auth['user']->id, '#' . $id . ' numaralı entry\'i cop kutusuna tasidi');
+        return Response::make('', 204);
     }
 
     $input = ApiResponse::readInput();

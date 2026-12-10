@@ -1,0 +1,45 @@
+title = "API Trash Comment"
+url = "/api/v1/trash/comments/:id"
+layout = "default"
+==
+<?php
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Livstag\Neobaraka\Classes\ActivityLog;
+use Livstag\Neobaraka\Classes\ApiResponse;
+use Livstag\Neobaraka\Classes\JwtAuth;
+use Livstag\Neobaraka\Models\ProfileComment;
+
+function onStart()
+{
+    if (Request::method() !== 'DELETE') {
+        return ApiResponse::methodNotAllowed();
+    }
+
+    $auth = JwtAuth::authenticate();
+    if (!$auth['ok']) {
+        return ApiResponse::unauthorized($auth['body']);
+    }
+    $uid = (int) $auth['user']->id;
+
+    $raw = (string) $this->param('id');
+    if (!ctype_digit($raw) || (int) $raw < 1) {
+        return ApiResponse::notFound('Yorum');
+    }
+
+    $comment = ProfileComment::onlyTrashed()->find((int) $raw);
+    if (!$comment) {
+        return ApiResponse::notFound('Yorum');
+    }
+    if ($uid !== (int) $comment->author_id && $uid !== (int) $comment->profile_id) {
+        return Response::json(['error' => 'Bu yorumu kalici silemezsin.', 'code' => 'forbidden'], 403);
+    }
+
+    $id = (int) $comment->id;
+    $comment->forceDelete();
+    ActivityLog::note($uid, 'bir neoprofile yorumunu kalici sildi');
+
+    return Response::make('', 204);
+}
+?>
+==
